@@ -975,7 +975,7 @@ ${panelsDef}
   id: 'selector-restyler',
   name: 'Selector Restyler',
   hasPreview: false,
-  effectDescription: 'Overrides MSTR DocSelector (filter) CSS for a dark dashboard. Restyled: search box, checkboxes and radio buttons (SVG sprite → CSS shapes), search result highlighting, and drop-down selectors (box + opened list). Only affects selectors inside the dashboard area (.mstrmojo-FilterBox); the filter side-panel is not touched.',
+  effectDescription: 'Overrides MSTR DocSelector (filter) CSS for a dark dashboard. Restyled: search box, checkboxes and radio buttons (SVG sprite → CSS shapes), search result highlighting, and drop-down selectors (box + opened list; multi-select list gets checkboxes and dark OK / Cancel). Only affects selectors inside the dashboard area (.mstrmojo-FilterBox); the filter side-panel is not touched.',
   groups: [
     { name: 'Colors', open: true, fields: [
       { key: 'searchBoxBg',        label: 'Search box background',  type: 'color', default: '#313131' },
@@ -1022,8 +1022,10 @@ ${panelsDef}
   /* Drop-down (pulldown) selector box and its popup list */
   var P = M + '-popup';
   var PD = '.' + M + ' .mstrmojo-ui-Pulldown';
-  var POPUP_SEL = '.mstrmojo-ui-Pulldown-popupNode, .mstrmojo-PopupList, [class*="Pulldown-popup"], [class*="Pulldown"] [role="listbox"]';
-  var PL = function(sfx) { return ['.' + P, '.' + M + ' .mstrmojo-ui-Pulldown-popupNode', '.' + M + ' .mstrmojo-PopupList', '.' + M + ' [class*="Pulldown-popup"]', '.' + M + ' [role="listbox"]'].map(function(b) { return sfx.split(',').map(function(x) { return b + x; }).join(', '); }).join(', '); };
+  /* Popup list (MSTR moves it out of the selector when opened) - high specificity + inline !important paint in paintPopups() */
+  var PL = function(sfx) { return sfx.split(',').map(function(x) { return '.' + P + '.' + P + x; }).join(', '); };
+  var CL = function(sfx) { return '.' + P + '.' + P + '.mstrmojo-ui-CheckList' + sfx; };
+  var W = M + '-popwidget', B = M + '-popbtn', OK = M + '-popok';
   var css = [
     '.' + M + ' .mstrmojo-ui-SearchBox { background-color:${c.searchBoxBg} !important; border:1px solid ${c.searchBoxBorder} !important; border-radius:3px !important; }',
     '.' + M + ' .mstrmojo-ui-sb-input { color:${c.inputTextColor} !important; caret-color:${c.inputTextColor} !important; }',
@@ -1038,25 +1040,45 @@ ${panelsDef}
     RB_SEL('') + ' { background-color:${c.checkboxCheckedBg} !important; border-color:${c.checkboxCheckedBg} !important; }',
     RB_SEL('::after') + ' { content:"" !important; position:absolute !important; left:50% !important; top:50% !important; width:4px !important; height:4px !important; margin:-2px 0 0 -2px !important; border-radius:50% !important; background:#FFFFFF !important; display:block !important; }',
     '.' + M + ' div.item span.text em { background-color:transparent !important; background:transparent !important; color:${c.searchHighlight} !important; font-style:normal !important; text-decoration:none !important; }',
-    /* Drop-down selector: closed box (own chevron replaces the dark native arrow sprite) */
-    PD + ', .' + M + ' select { background-color:${c.dropdownBg} !important; border:1px solid ${c.dropdownBorder} !important; border-radius:3px !important; color:${c.dropdownText} !important; box-shadow:none !important; position:relative !important; }',
-    PD + ' * { background-color:transparent !important; background-image:none !important; color:${c.dropdownText} !important; border-color:transparent !important; box-shadow:none !important; }',
+    /* Drop-down selector: closed box (native arrow hidden, own chevron instead) */
+    PD + ', .' + M + ' select { background-color:${c.dropdownBg} !important; background-image:none !important; border:1px solid ${c.dropdownBorder} !important; border-radius:3px !important; color:${c.dropdownText} !important; box-shadow:none !important; position:relative !important; }',
+    PD + ' * { background-color:transparent !important; background-image:none !important; color:${c.dropdownText} !important; border-color:transparent !important; box-shadow:none !important; caret-color:${c.dropdownText} !important; }',
+    PD + '::before, ' + PD + ' *::before, ' + PD + ' *::after { display:none !important; background-image:none !important; }',
     PD + ' svg, ' + PD + ' svg * { fill:${c.dropdownText} !important; stroke:${c.dropdownText} !important; }',
-    PD + '::after { content:"" !important; position:absolute !important; right:10px !important; top:50% !important; width:6px !important; height:6px !important; margin-top:-5px !important; border:solid ${c.dropdownText} !important; border-width:0 1.5px 1.5px 0 !important; transform:rotate(45deg) !important; pointer-events:none !important; }',
+    PD + '::after { content:"" !important; display:block !important; position:absolute !important; right:12px !important; top:50% !important; width:6px !important; height:6px !important; margin-top:-5px !important; background:none !important; border:solid ${c.dropdownText} !important; border-width:0 1.5px 1.5px 0 !important; transform:rotate(45deg) !important; pointer-events:none !important; }',
+    PD + ' ::selection, ' + PD + '::selection { background-color:transparent !important; color:${c.dropdownText} !important; }',
     PD + ':hover, .' + M + ' select:hover { border-color:${c.checkboxHoverBorder} !important; }',
     '.' + M + ' select option { background-color:${c.dropdownBg} !important; color:${c.dropdownText} !important; }',
-    /* Drop-down popup list (inside the selector, or marked when opened from a dashboard drop-down) */
-    PL('') + ' { background-color:${c.dropdownBg} !important; border:1px solid ${c.dropdownBorder} !important; color:${c.dropdownText} !important; box-shadow:0 4px 12px rgba(0,0,0,0.5) !important; }',
+    /* Drop-down popup list */
+    PL('') + ' { background-color:${c.dropdownBg} !important; background-image:none !important; border:1px solid ${c.dropdownBorder} !important; color:${c.dropdownText} !important; box-shadow:0 4px 12px rgba(0,0,0,0.5) !important; }',
     PL(' *') + ' { color:${c.dropdownText} !important; border-color:${c.dropdownBorder} !important; }',
-    PL(' .item, [role="option"]') + ' { background-color:transparent !important; }',
-    PL(' .item:hover, [role="option"]:hover') + ' { background-color:${c.dropdownHoverBg} !important; }',
-    PL(' .item.selected, [role="option"][aria-selected="true"]') + ' { background-color:${c.checkboxCheckedBg} !important; color:#FFFFFF !important; }',
+    PL(' .item') + ' { background-color:transparent !important; background-image:none !important; }',
+    PL(' .item:hover') + ' { background-color:${c.dropdownHoverBg} !important; }',
+    PL(' .item.selected') + ' { background-color:${c.checkboxCheckedBg} !important; color:#FFFFFF !important; }',
+    /* Multi-select drop-down: checklist with checkboxes instead of highlighted rows */
+    CL(' .item') + ' { position:relative !important; }',
+    CL(' .item.selected') + ' { background-color:transparent !important; color:${c.dropdownText} !important; }',
+    CL(' .item:hover') + ' { background-color:${c.dropdownHoverBg} !important; }',
+    CL(' .item::before') + ' { content:"" !important; display:inline-block !important; position:static !important; vertical-align:middle !important; width:14px !important; height:14px !important; margin:-2px 8px 0 0 !important; box-sizing:border-box !important; background:${c.checkboxBg} none no-repeat center / 10px 10px !important; border:2px solid ${c.checkboxHoverBorder} !important; border-radius:3px !important; }',
+    CL(' .item.selected::before') + ' { background-color:${c.checkboxCheckedBg} !important; background-image:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 10 10%27%3E%3Cpath d=%27M1.8 5.2l2.2 2.2L8.4 2.8%27 fill=%27none%27 stroke=%27%23ffffff%27 stroke-width=%271.6%27/%3E%3C/svg%3E") !important; border-color:${c.checkboxCheckedBg} !important; }',
+    /* Multi-select popup frame (list + OK / Cancel) */
+    '.' + W + '.' + W + ' { background-color:${c.dropdownBg} !important; border:1px solid ${c.dropdownBorder} !important; box-shadow:0 4px 12px rgba(0,0,0,0.5) !important; }',
+    '.' + W + '.' + W + ' .mstrmojo-Label { color:${c.dropdownText} !important; }',
+    '.' + W + '.' + W + ' *:not(.' + B + '):not(.' + P + ') { background-color:transparent !important; }',
+    '.' + B + '.' + B + ' { background:${c.dropdownHoverBg} !important; color:${c.dropdownText} !important; border:1px solid ${c.checkboxHoverBorder} !important; box-shadow:none !important; opacity:1 !important; }',
+    '.' + B + '.' + B + ' * { color:inherit !important; opacity:1 !important; }',
+    '.' + B + '.' + B + ':hover { border-color:${c.dropdownText} !important; }',
+    '.' + B + '.' + B + '.' + OK + ' { background:${c.checkboxCheckedBg} !important; border-color:${c.checkboxCheckedBg} !important; color:#FFFFFF !important; }',
   ].join('\\n');
   function markDashboardSelectors() { var selectors = document.querySelectorAll('.mstrmojo-DocSelector'); selectors.forEach(function(el) { if (!el.classList.contains(M)) { if (!el.closest('.mstrmojo-FilterBox')) return; el.classList.add(M); } if (!el.classList.contains(R) && el.querySelector('div.item[role="radio"]')) el.classList.add(R); }); markPopups(); }
-  /* Popup lists may be rendered outside the selector — mark the ones that appear right after a dashboard drop-down is clicked */
-  var lastPulldownClick = 0;
-  document.addEventListener('mousedown', function(e) { var t = e.target; if (t && t.closest && t.closest('.' + M + ' [class*="Pulldown"]')) { lastPulldownClick = Date.now(); setTimeout(markPopups, 50); setTimeout(markPopups, 300); } }, true);
-  function markPopups() { if (Date.now() - lastPulldownClick > 2000) return; var lists = document.querySelectorAll(POPUP_SEL); for (var i = 0; i < lists.length; i++) { var p = lists[i]; if (p.classList.contains(P) || p.closest('.mstrmojo-FilterPanel, .mstrmojo-FilterSummaryBar')) continue; if (p.offsetWidth > 0 || p.offsetHeight > 0) p.classList.add(P); } }
+  /* Each pulldown points to its popup list via aria-owns: mark it and paint the list inline (an MSTR !important rule otherwise keeps it white) */
+  function paintPopups() { var owners = document.querySelectorAll('.' + M + ' .mstrmojo-ui-Pulldown [aria-owns]'); for (var i = 0; i < owners.length; i++) { var p = document.getElementById(owners[i].getAttribute('aria-owns')); if (!p) continue; if (!p.classList.contains(P)) p.classList.add(P); if (p.style.getPropertyPriority('background-color') !== 'important') { p.style.setProperty('background-color', '${c.dropdownBg}', 'important'); p.style.setProperty('border-color', '${c.dropdownBorder}', 'important'); } paintWidget(p); } }
+  /* Multi-select: the list sits in a PopupWidget frame together with OK / Cancel buttons */
+  /* Innermost button-like elements with text (a wrapper bar holding both buttons is skipped) */
+  function pickButtons(w, p, sel) { var cands = Array.prototype.slice.call(w.querySelectorAll(sel)).filter(function(el) { return !p.contains(el) && el.textContent.trim(); }); return cands.filter(function(el) { return !cands.some(function(o) { return o !== el && el.contains(o); }); }); }
+  function paintWidget(p) { var w = p.closest('.mstrmojo-ui-PopupWidget'); if (!w) return; if (!w.classList.contains(W)) w.classList.add(W); if (w.style.getPropertyPriority('background-color') !== 'important') { w.style.setProperty('background-color', '${c.dropdownBg}', 'important'); w.style.setProperty('border-color', '${c.dropdownBorder}', 'important'); } var btns = pickButtons(w, p, 'button, [role="button"], .mstrmojo-Button, .mstrmojo-WebButton'); if (!btns.length) btns = pickButtons(w, p, '[class*="btn"], [class*="Button"]'); btns.forEach(function(el, idx) { el.classList.add(B); var ok = idx === 0 || /^(ok|apply|použít)$/i.test(el.textContent.trim()); if (ok) el.classList.add(OK); var col = ok ? '#FFFFFF' : '${c.dropdownText}'; [el].concat(Array.prototype.slice.call(el.querySelectorAll('*'))).forEach(function(n) { n.style.setProperty('color', col, 'important'); n.style.setProperty('opacity', '1', 'important'); n.style.setProperty('filter', 'none', 'important'); }); }); }
+  function markPopups() { paintPopups(); }
+  document.addEventListener('mousedown', function(e) { var t = e.target; if (t && t.closest && t.closest('.' + M + ' .mstrmojo-ui-Pulldown')) { setTimeout(paintPopups, 0); setTimeout(paintPopups, 50); setTimeout(paintPopups, 300); } }, true);
   function injectCSS(doc) { if (doc.getElementById(STYLE_ID)) return; var tag = doc.createElement('style'); tag.id = STYLE_ID; tag.type = 'text/css'; tag.textContent = css; doc.head.appendChild(tag); }
   function injectToAllFrames() { injectCSS(document); try { if (window.parent && window.parent.document !== document) injectCSS(window.parent.document); } catch(e) {} try { if (window.top && window.top.document !== document) injectCSS(window.top.document); } catch(e) {} }
   function init() { injectToAllFrames(); markDashboardSelectors(); }
