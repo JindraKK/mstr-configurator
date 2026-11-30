@@ -975,7 +975,7 @@ ${panelsDef}
   id: 'selector-restyler',
   name: 'Selector Restyler',
   hasPreview: false,
-  effectDescription: 'Overrides MSTR DocSelector (filter) CSS for a dark dashboard. Restyled: search box, checkboxes and radio buttons (SVG sprite → CSS shapes), and search result highlighting. Only affects selectors inside the dashboard area (.mstrmojo-FilterBox); the filter side-panel is not touched.',
+  effectDescription: 'Overrides MSTR DocSelector (filter) CSS for a dark dashboard. Restyled: search box, checkboxes and radio buttons (SVG sprite → CSS shapes), search result highlighting, and drop-down selectors (box + opened list). Only affects selectors inside the dashboard area (.mstrmojo-FilterBox); the filter side-panel is not touched.',
   groups: [
     { name: 'Colors', open: true, fields: [
       { key: 'searchBoxBg',        label: 'Search box background',  type: 'color', default: '#313131' },
@@ -986,6 +986,12 @@ ${panelsDef}
       { key: 'checkboxHoverBorder',label: 'Hover border',            type: 'color', default: '#505456' },
       { key: 'searchHighlight',    label: 'Search highlight color',  type: 'color', default: '#E0A030' },
       { key: 'inputTextColor',     label: 'Input text color',        type: 'color', default: '#FFFFFF' },
+    ]},
+    { name: 'Drop-down', open: true, fields: [
+      { key: 'dropdownBg',         label: 'Drop-down background',    type: 'color', default: '#313131' },
+      { key: 'dropdownBorder',     label: 'Drop-down border',        type: 'color', default: '#35383A' },
+      { key: 'dropdownText',       label: 'Drop-down text',          type: 'color', default: '#E0E0E0' },
+      { key: 'dropdownHoverBg',    label: 'List item hover',         type: 'color', default: '#3C4043' },
     ]},
   ],
   mstrVars: [],
@@ -1013,6 +1019,11 @@ ${panelsDef}
   /* Radio items; search-rebuilt items in a selector marked as radio list */
   var RB      = function(st, pe) { return '.' + M + ' div.item' + st + '[role="radio"] > span.icon' + pe + ', .' + M + '.' + R + ' div.item' + st + ':not([role]) > span.icon' + pe; };
   var RB_SEL  = function(pe) { return RB('.selected', pe) + ', .' + M + ' div.item[role="radio"][aria-checked="true"] > span.icon' + pe; };
+  /* Drop-down (pulldown) selector box and its popup list */
+  var P = M + '-popup';
+  var PD = '.' + M + ' .mstrmojo-ui-Pulldown';
+  var POPUP_SEL = '.mstrmojo-ui-Pulldown-popupNode, .mstrmojo-PopupList, [class*="Pulldown-popup"], [class*="Pulldown"] [role="listbox"]';
+  var PL = function(sfx) { return ['.' + P, '.' + M + ' .mstrmojo-ui-Pulldown-popupNode', '.' + M + ' .mstrmojo-PopupList', '.' + M + ' [class*="Pulldown-popup"]', '.' + M + ' [role="listbox"]'].map(function(b) { return sfx.split(',').map(function(x) { return b + x; }).join(', '); }).join(', '); };
   var css = [
     '.' + M + ' .mstrmojo-ui-SearchBox { background-color:${c.searchBoxBg} !important; border:1px solid ${c.searchBoxBorder} !important; border-radius:3px !important; }',
     '.' + M + ' .mstrmojo-ui-sb-input { color:${c.inputTextColor} !important; caret-color:${c.inputTextColor} !important; }',
@@ -1027,8 +1038,25 @@ ${panelsDef}
     RB_SEL('') + ' { background-color:${c.checkboxCheckedBg} !important; border-color:${c.checkboxCheckedBg} !important; }',
     RB_SEL('::after') + ' { content:"" !important; position:absolute !important; left:50% !important; top:50% !important; width:4px !important; height:4px !important; margin:-2px 0 0 -2px !important; border-radius:50% !important; background:#FFFFFF !important; display:block !important; }',
     '.' + M + ' div.item span.text em { background-color:transparent !important; background:transparent !important; color:${c.searchHighlight} !important; font-style:normal !important; text-decoration:none !important; }',
+    /* Drop-down selector: closed box (own chevron replaces the dark native arrow sprite) */
+    PD + ', .' + M + ' select { background-color:${c.dropdownBg} !important; border:1px solid ${c.dropdownBorder} !important; border-radius:3px !important; color:${c.dropdownText} !important; box-shadow:none !important; position:relative !important; }',
+    PD + ' * { background-color:transparent !important; background-image:none !important; color:${c.dropdownText} !important; border-color:transparent !important; box-shadow:none !important; }',
+    PD + ' svg, ' + PD + ' svg * { fill:${c.dropdownText} !important; stroke:${c.dropdownText} !important; }',
+    PD + '::after { content:"" !important; position:absolute !important; right:10px !important; top:50% !important; width:6px !important; height:6px !important; margin-top:-5px !important; border:solid ${c.dropdownText} !important; border-width:0 1.5px 1.5px 0 !important; transform:rotate(45deg) !important; pointer-events:none !important; }',
+    PD + ':hover, .' + M + ' select:hover { border-color:${c.checkboxHoverBorder} !important; }',
+    '.' + M + ' select option { background-color:${c.dropdownBg} !important; color:${c.dropdownText} !important; }',
+    /* Drop-down popup list (inside the selector, or marked when opened from a dashboard drop-down) */
+    PL('') + ' { background-color:${c.dropdownBg} !important; border:1px solid ${c.dropdownBorder} !important; color:${c.dropdownText} !important; box-shadow:0 4px 12px rgba(0,0,0,0.5) !important; }',
+    PL(' *') + ' { color:${c.dropdownText} !important; border-color:${c.dropdownBorder} !important; }',
+    PL(' .item, [role="option"]') + ' { background-color:transparent !important; }',
+    PL(' .item:hover, [role="option"]:hover') + ' { background-color:${c.dropdownHoverBg} !important; }',
+    PL(' .item.selected, [role="option"][aria-selected="true"]') + ' { background-color:${c.checkboxCheckedBg} !important; color:#FFFFFF !important; }',
   ].join('\\n');
-  function markDashboardSelectors() { var selectors = document.querySelectorAll('.mstrmojo-DocSelector'); selectors.forEach(function(el) { if (!el.classList.contains(M)) { if (!el.closest('.mstrmojo-FilterBox')) return; el.classList.add(M); } if (!el.classList.contains(R) && el.querySelector('div.item[role="radio"]')) el.classList.add(R); }); }
+  function markDashboardSelectors() { var selectors = document.querySelectorAll('.mstrmojo-DocSelector'); selectors.forEach(function(el) { if (!el.classList.contains(M)) { if (!el.closest('.mstrmojo-FilterBox')) return; el.classList.add(M); } if (!el.classList.contains(R) && el.querySelector('div.item[role="radio"]')) el.classList.add(R); }); markPopups(); }
+  /* Popup lists may be rendered outside the selector — mark the ones that appear right after a dashboard drop-down is clicked */
+  var lastPulldownClick = 0;
+  document.addEventListener('mousedown', function(e) { var t = e.target; if (t && t.closest && t.closest('.' + M + ' [class*="Pulldown"]')) { lastPulldownClick = Date.now(); setTimeout(markPopups, 50); setTimeout(markPopups, 300); } }, true);
+  function markPopups() { if (Date.now() - lastPulldownClick > 2000) return; var lists = document.querySelectorAll(POPUP_SEL); for (var i = 0; i < lists.length; i++) { var p = lists[i]; if (p.classList.contains(P) || p.closest('.mstrmojo-FilterPanel, .mstrmojo-FilterSummaryBar')) continue; if (p.offsetWidth > 0 || p.offsetHeight > 0) p.classList.add(P); } }
   function injectCSS(doc) { if (doc.getElementById(STYLE_ID)) return; var tag = doc.createElement('style'); tag.id = STYLE_ID; tag.type = 'text/css'; tag.textContent = css; doc.head.appendChild(tag); }
   function injectToAllFrames() { injectCSS(document); try { if (window.parent && window.parent.document !== document) injectCSS(window.parent.document); } catch(e) {} try { if (window.top && window.top.document !== document) injectCSS(window.top.document); } catch(e) {} }
   function init() { injectToAllFrames(); markDashboardSelectors(); }
