@@ -3322,4 +3322,250 @@ fit();
   }
 },
 
+// ══════════════════════════════════════════════════════════════
+// 17. KPI BREAKDOWN
+// ══════════════════════════════════════════════════════════════
+{
+  id: 'kpi-breakdown',
+  name: 'KPI Breakdown',
+  hasPreview: true,
+  description: 'Headline total with up to five sub-rows (label, value, share of the total as a bar). Percentages are calculated automatically.',
+  effectDescription: 'One big headline value (the total) with a colored dot and title, then a divider and up to five rows. Each row shows a label, its value and its share of the total (value ÷ total) as a percentage and a horizontal bar. Percentages can also be calculated from the sum of the rows instead. Row labels can be plain text or MSTR fields. A row whose MSTR metric is left empty is hidden.',
+  groups: [
+    { name: 'Basic', open: true, fields: [
+      { key: 'title',          label: 'Title',                        type: 'text',    default: 'Customer Count' },
+      { key: 'dotShow',        label: 'Show colored dot before title', type: 'boolean', default: true },
+      { key: 'dotColor',       label: 'Dot color',                    type: 'color',   default: '#24DBC9' },
+      { key: 'valueFormat',    label: 'Value format',                 type: 'select',  default: 'full', options: [{v:'full',l:'Full (2,748,275)'},{v:'compact',l:'Compact (2.75M)'}] },
+      { key: 'valueDecimals',  label: 'Value decimal places',         type: 'number',  default: 0, min: 0, max: 4 },
+      { key: 'helpId',         label: 'Help Overlay ID (leave empty to skip)', type: 'text', default: '' },
+    ]},
+    { name: 'Rows', open: true, fields: [
+      { key: 'row1Label',      label: 'Row 1 label (text or MSTR field)', type: 'text',  default: 'With option' },
+      { key: 'row1Color',      label: 'Row 1 bar color',              type: 'color',   default: '#24DBC9' },
+      { key: 'row1Muted',      label: 'Row 1 muted (gray label)',     type: 'boolean', default: false },
+      { key: 'row2Label',      label: 'Row 2 label (text or MSTR field)', type: 'text',  default: 'Option at Day 0' },
+      { key: 'row2Color',      label: 'Row 2 bar color',              type: 'color',   default: '#1E9C90' },
+      { key: 'row2Muted',      label: 'Row 2 muted (gray label)',     type: 'boolean', default: false },
+      { key: 'row3Label',      label: 'Row 3 label (text or MSTR field)', type: 'text',  default: 'No option' },
+      { key: 'row3Color',      label: 'Row 3 bar color',              type: 'color',   default: '#5A5F6B' },
+      { key: 'row3Muted',      label: 'Row 3 muted (gray label)',     type: 'boolean', default: true },
+      { key: 'row4Label',      label: 'Row 4 label (text or MSTR field)', type: 'text',  default: '' },
+      { key: 'row4Color',      label: 'Row 4 bar color',              type: 'color',   default: '#3FA9D0' },
+      { key: 'row4Muted',      label: 'Row 4 muted (gray label)',     type: 'boolean', default: false },
+      { key: 'row5Label',      label: 'Row 5 label (text or MSTR field)', type: 'text',  default: '' },
+      { key: 'row5Color',      label: 'Row 5 bar color',              type: 'color',   default: '#9A8FC4' },
+      { key: 'row5Muted',      label: 'Row 5 muted (gray label)',     type: 'boolean', default: false },
+    ]},
+    { name: 'Percentages', open: true, fields: [
+      { key: 'pctBase',        label: 'Percentage of',                type: 'select',  default: 'total', options: [{v:'total',l:'Headline total (rows may overlap)'},{v:'sum',l:'Sum of the rows (always adds up to 100 %)'}] },
+      { key: 'pctDecimals',    label: 'Percent decimal places',       type: 'number',  default: 1, min: 0, max: 3 },
+      { key: 'showRowValue',   label: 'Show row value',               type: 'boolean', default: true },
+      { key: 'showPct',        label: 'Show percentage',              type: 'boolean', default: true },
+    ]},
+    { name: 'Layout', open: true, fields: [
+      { key: 'valueFontSize',  label: 'Value font size (px, shrinks to fit)', type: 'number', default: 44, min: 14, max: 90 },
+      { key: 'titleFontSize',  label: 'Title font size (px)',         type: 'number',  default: 12, min: 8, max: 24 },
+      { key: 'rowFontSize',    label: 'Row font size (px)',           type: 'number',  default: 13, min: 8, max: 24 },
+      { key: 'barHeight',      label: 'Bar height (px)',              type: 'number',  default: 6, min: 2, max: 16 },
+      { key: 'rowGap',         label: 'Space between rows (px)',      type: 'number',  default: 12, min: 0, max: 40 },
+      { key: 'dividerShow',    label: 'Divider between total and rows', type: 'boolean', default: true },
+    ]},
+    { name: 'Colors', open: false, fields: [
+      { key: 'titleColor',     label: 'Title color',                  type: 'color',   default: '#919FB4' },
+      { key: 'valueColor',     label: 'Value color',                  type: 'color',   default: '#F4F4F4' },
+      { key: 'labelColor',     label: 'Row label color',              type: 'color',   default: '#DEDEDE' },
+      { key: 'mutedColor',     label: 'Muted row label color',        type: 'color',   default: '#8A9BB0' },
+      { key: 'pctColor',       label: 'Percentage color',             type: 'color',   default: '#8A9BB0' },
+      { key: 'trackColor',     label: 'Bar track color',              type: 'color',   default: '#2A2D38' },
+      { key: 'dividerColor',   label: 'Divider color',                type: 'color',   default: '#393D52' },
+      { key: 'bgColor',        label: 'Background',                   type: 'color',   default: '#16161E' },
+      { key: 'bgTransparent',  label: 'Transparent background',       type: 'boolean', default: false },
+      { key: 'borderShow',     label: 'Show border',                  type: 'boolean', default: true },
+      { key: 'borderColor',    label: 'Border color',                 type: 'color',   default: '#393D52' },
+    ]},
+  ],
+  mstrVars: [
+    { key: 'totalData', label: 'Metric — headline total',                 default: 'Customer Count',               fakeValue: '56' },
+    { key: 'row1Data',  label: 'Metric — row 1 (empty = hidden)',         default: 'Customer Count With Option',   fakeValue: '33' },
+    { key: 'row2Data',  label: 'Metric — row 2 (empty = hidden)',         default: 'Customer Count Option Day 0',  fakeValue: '24' },
+    { key: 'row3Data',  label: 'Metric — row 3 (empty = hidden)',         default: 'Customer Count No Option',     fakeValue: '23' },
+    { key: 'row4Data',  label: 'Metric — row 4 (empty = hidden)',         default: '',                             fakeValue: '' },
+    { key: 'row5Data',  label: 'Metric — row 5 (empty = hidden)',         default: '',                             fakeValue: '' },
+  ],
+  generateCode(c, v) {
+    function field(name) { return name ? '{[' + name + ']}' : ''; }
+    function esc(s) { return String(s).split('&').join('&amp;').split('<').join('&lt;').split('>').join('&gt;'); }
+    var rowSpans = [1, 2, 3, 4, 5].map(function(i) {
+      return `<span id="mstr-data-r${i}-INSTANCE" style="display:none">${field(v['row' + i + 'Data'])}</span>`;
+    }).join('\n');
+    var labelSpans = [1, 2, 3, 4, 5].map(function(i) {
+      return `<span id="mstr-data-l${i}-INSTANCE" style="display:none">${esc(c['row' + i + 'Label'])}</span>`;
+    }).join('\n');
+    var rowStyles = [1, 2, 3, 4, 5].map(function(i) {
+      return `  { color: ${JSON.stringify(c['row' + i + 'Color'])}, muted: ${c['row' + i + 'Muted']} }`;
+    }).join(',\n');
+    return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style id="style-INSTANCE">
+/* ═══════════════════════════════════════════════════════════════
+   KPI BREAKDOWN — MicroStrategy HTML Container
+   Styles are scoped via INSTANCE placeholder (replaced at runtime).
+   ═══════════════════════════════════════════════════════════════ */
+.kpb-card-INSTANCE { position:absolute; top:5px; left:5px; right:5px; bottom:5px; box-sizing:border-box; border-radius:8px; padding:14px 20px; display:flex; flex-direction:column; justify-content:center; justify-content:safe center; overflow:hidden; font-family:Tahoma, Arial, sans-serif; color:#DEDEDE; }
+.kpb-head-INSTANCE { display:flex; align-items:center; gap:8px; min-width:0; }
+.kpb-dot-INSTANCE { width:9px; height:9px; border-radius:50%; flex-shrink:0; }
+.kpb-title-INSTANCE { letter-spacing:1.5px; text-transform:uppercase; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.kpb-value-INSTANCE { font-weight:bold; line-height:1.1; white-space:nowrap; margin-top:6px; }
+.kpb-div-INSTANCE { height:1px; margin:14px 0 12px; flex-shrink:0; }
+.kpb-rows-INSTANCE { display:flex; flex-direction:column; min-width:0; }
+.kpb-row-INSTANCE { min-width:0; }
+.kpb-rhead-INSTANCE { display:flex; justify-content:space-between; align-items:baseline; gap:10px; white-space:nowrap; }
+.kpb-lbl-INSTANCE { overflow:hidden; text-overflow:ellipsis; }
+.kpb-num-INSTANCE { flex-shrink:0; }
+.kpb-rv-INSTANCE { font-weight:bold; }
+.kpb-track-INSTANCE { position:relative; margin-top:5px; border-radius:1px; overflow:hidden; }
+.kpb-fill-INSTANCE { position:absolute; left:0; top:0; height:100%; transition:width 0.4s ease; }
+</style>
+</head>
+<body>
+<!-- [INPUT][DATA] Metric — headline total, e.g. "56" -->
+<span id="mstr-data-t-INSTANCE" style="display:none">${field(v.totalData)}</span>
+<!-- [INPUT][DATA] Metrics — row values, e.g. "33" (empty = row hidden) -->
+${rowSpans}
+<!-- [INPUT] Row labels — plain text or MSTR fields, e.g. "{[Option Name]}" -->
+${labelSpans}
+<div id="kpb-root-INSTANCE"></div>
+<script>
+(function() {
+/* ═══════════════════════════════════════════════════════════════
+   CONFIGURATION — edit values below
+   ═══════════════════════════════════════════════════════════════ */
+var CONFIG = {
+  title:          ${JSON.stringify(c.title)},
+  dotShow:        ${c.dotShow},
+  dotColor:       ${JSON.stringify(c.dotColor)},
+  valueFormat:    ${JSON.stringify(c.valueFormat)},   // 'full' | 'compact'
+  valueDecimals:  ${c.valueDecimals},
+  pctBase:        ${JSON.stringify(c.pctBase)},   // 'total' = row ÷ headline total, 'sum' = row ÷ sum of rows
+  pctDecimals:    ${c.pctDecimals},
+  showRowValue:   ${c.showRowValue},
+  showPct:        ${c.showPct},
+  valueFontSize:  ${c.valueFontSize},
+  titleFontSize:  ${c.titleFontSize},
+  rowFontSize:    ${c.rowFontSize},
+  barHeight:      ${c.barHeight},
+  rowGap:         ${c.rowGap},
+  dividerShow:    ${c.dividerShow},
+  titleColor:     ${JSON.stringify(c.titleColor)},
+  valueColor:     ${JSON.stringify(c.valueColor)},
+  labelColor:     ${JSON.stringify(c.labelColor)},
+  mutedColor:     ${JSON.stringify(c.mutedColor)},
+  pctColor:       ${JSON.stringify(c.pctColor)},
+  trackColor:     ${JSON.stringify(c.trackColor)},
+  dividerColor:   ${JSON.stringify(c.dividerColor)},
+  bgColor:        ${c.bgTransparent ? "'transparent'" : JSON.stringify(c.bgColor)},
+  borderShow:     ${c.borderShow},
+  borderColor:    ${JSON.stringify(c.borderColor)},
+  rows: [   // bar color + muted (gray label) per row
+${rowStyles}
+  ],
+};
+/* ═══════════════════════════════════════════════════════════════ */
+var uid = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+var styleEl = document.getElementById('style-INSTANCE');
+if (styleEl) { styleEl.id = 'style-' + uid; styleEl.textContent = styleEl.textContent.split('INSTANCE').join(uid); }
+function grab(key) { var el = document.getElementById('mstr-data-' + key + '-INSTANCE'); if (!el) return ''; el.id = 'mstr-data-' + key + '-' + uid; return (el.textContent || '').trim(); }
+var rootEl = document.getElementById('kpb-root-INSTANCE');
+if (rootEl) rootEl.id = 'kpb-root-' + uid;
+
+/* ── Data ─────────────────────────────────────────────────────── */
+function parseNum(s) {
+  s = s.split(' ').join('').split(String.fromCharCode(160)).join('').split('%').join('');
+  if (/^[-+]?[0-9]{1,3}(,[0-9]{3})+([.][0-9]+)?$/.test(s)) s = s.split(',').join('');
+  else s = s.replace(',', '.');
+  return /^[-+]?([0-9]+([.][0-9]*)?|[.][0-9]+)$/.test(s) ? parseFloat(s) : NaN;
+}
+function fmtFull(x) { return x.toLocaleString('en-US', { minimumFractionDigits: CONFIG.valueDecimals, maximumFractionDigits: CONFIG.valueDecimals }); }
+function fmtCompact(x) {
+  var a = Math.abs(x), d = Math.max(CONFIG.valueDecimals, 2);
+  if (a >= 1e9) return (x / 1e9).toFixed(d) + 'B';
+  if (a >= 1e6) return (x / 1e6).toFixed(d) + 'M';
+  if (a >= 1e3) return (x / 1e3).toFixed(Math.min(d, 1)) + 'K';
+  return fmtFull(x);
+}
+function fmt(raw, num) { return isNaN(num) ? (raw || '\\u2014') : CONFIG.valueFormat === 'compact' ? fmtCompact(num) : fmtFull(num); }
+
+var rawTotal = grab('t'), total = parseNum(rawTotal);
+var rows = [];
+[1, 2, 3, 4, 5].forEach(function(i) {
+  var raw = grab('r' + i), label = grab('l' + i);
+  if (!raw) return;
+  rows.push({ label: label, raw: raw, num: parseNum(raw), style: CONFIG.rows[i - 1] });
+});
+var base = total;
+if (CONFIG.pctBase === 'sum') { base = 0; rows.forEach(function(r) { if (!isNaN(r.num)) base += r.num; }); }
+rows.forEach(function(r) { r.share = !isNaN(r.num) && base > 0 ? r.num / base : NaN; });
+
+/* ── DOM ──────────────────────────────────────────────────────── */
+function rgba(hex, a) { var h = hex.replace('#', ''); if (h.length === 3) h = h[0]+h[0]+h[1]+h[1]+h[2]+h[2]; return 'rgba(' + parseInt(h.slice(0,2),16) + ',' + parseInt(h.slice(2,4),16) + ',' + parseInt(h.slice(4,6),16) + ',' + a + ')'; }
+function div(cls, parent, tag) { var e = document.createElement(tag || 'div'); e.className = cls + '-' + uid; if (parent) parent.appendChild(e); return e; }
+
+var card = div('kpb-card');
+card.style.background = CONFIG.bgColor;
+card.style.border = CONFIG.borderShow ? '1px solid ' + CONFIG.borderColor : 'none';
+${c.helpId ? `card.setAttribute('data-help-id', ${JSON.stringify(c.helpId)});` : ''}
+
+var head = div('kpb-head', card);
+if (CONFIG.dotShow) { var dot = div('kpb-dot', head); dot.style.background = CONFIG.dotColor; dot.style.boxShadow = '0 0 6px 1px ' + rgba(CONFIG.dotColor, 0.55); }
+var title = div('kpb-title', head, 'span'); title.textContent = CONFIG.title;
+title.style.fontSize = CONFIG.titleFontSize + 'px'; title.style.color = CONFIG.titleColor;
+
+var valueEl = div('kpb-value', card); valueEl.textContent = fmt(rawTotal, total);
+valueEl.style.color = CONFIG.valueColor;
+
+if (rows.length) {
+  if (CONFIG.dividerShow) { var hr = div('kpb-div', card); hr.style.background = CONFIG.dividerColor; }
+  else valueEl.style.marginBottom = '12px';
+  var list = div('kpb-rows', card);
+  list.style.gap = CONFIG.rowGap + 'px';
+  list.style.fontSize = CONFIG.rowFontSize + 'px';
+  rows.forEach(function(r) {
+    var row = div('kpb-row', list);
+    var rh = div('kpb-rhead', row);
+    var lbl = div('kpb-lbl', rh, 'span'); lbl.textContent = r.label;
+    lbl.style.color = r.style.muted ? CONFIG.mutedColor : CONFIG.labelColor;
+    var num = div('kpb-num', rh, 'span');
+    if (CONFIG.showRowValue) { var rv = div('kpb-rv', num, 'span'); rv.textContent = fmt(r.raw, r.num); rv.style.color = r.style.muted ? CONFIG.mutedColor : CONFIG.valueColor; }
+    if (CONFIG.showPct && !isNaN(r.share)) {
+      var pc = div('kpb-pct', num, 'span'); pc.style.color = CONFIG.pctColor;
+      pc.textContent = (CONFIG.showRowValue ? ' \\u00B7 ' : '') + (r.share * 100).toFixed(CONFIG.pctDecimals) + '%';
+    }
+    var track = div('kpb-track', row);
+    track.style.height = CONFIG.barHeight + 'px'; track.style.background = CONFIG.trackColor;
+    var fill = div('kpb-fill', track); fill.style.background = r.style.color;
+    fill.style.width = (isNaN(r.share) ? 0 : Math.max(0, Math.min(1, r.share)) * 100) + '%';
+  });
+}
+rootEl.appendChild(card);
+
+/* ── Fit value to width ───────────────────────────────────────── */
+function fit() {
+  var size = CONFIG.valueFontSize;
+  valueEl.style.fontSize = size + 'px';
+  var avail = card.clientWidth - 40;
+  while (size > 14 && valueEl.scrollWidth > avail) { size -= 1; valueEl.style.fontSize = size + 'px'; }
+}
+if (window.ResizeObserver) new ResizeObserver(function() { requestAnimationFrame(fit); }).observe(card);
+else window.addEventListener('resize', fit);
+fit();
+})();
+<\/script>
+</body>
+</html>`;
+  }
+},
+
 ]; // end ELEMENTS
