@@ -385,9 +385,10 @@ document.addEventListener('click', function(e) { if (isOpen && !popup.contains(e
       height: 100%; margin-top: var(--header-font-offset);
       font-size: var(--header-font-size); font-family: var(--header-font-family);
       font-weight: var(--header-font-weight); color: var(--header-font-color);
-      letter-spacing: 0.02em; white-space: pre; text-overflow: ellipsis;
+      letter-spacing: 0.02em; white-space: nowrap; text-overflow: ellipsis;
       display: flex; align-items: center;
     }
+    .mstr-part-INSTANCE { white-space: nowrap; }
     .mstr-divider-INSTANCE {
       display: inline-block; width: var(--header-divider-width);
       height: var(--header-divider-height); background-color: var(--header-divider-color);
@@ -430,9 +431,16 @@ document.addEventListener('click', function(e) { if (isOpen && !popup.contains(e
       var str = function (prop) { return styles.getPropertyValue(prop).trim().replace(/^["']|["']$/g, ''); };
       var num = function (prop) { return parseFloat(styles.getPropertyValue(prop).trim()); };
       var rawHeadline = container.getAttribute('data-headline') || '';
+      /* MSTR re-indents saved HTML, inserting line breaks into the attribute:
+         collapse any whitespace run containing a newline to one space, then keep
+         intentional multiple spaces as non-breaking spaces. */
+      rawHeadline = rawHeadline.replace(/\\s*[\\r\\n]\\s*/g, ' ')
+        .replace(/ {2,}/g, function (m) { return new Array(m.length).join('\\u00a0') + ' '; });
       var dividerSpan = '<span class="mstr-divider-' + uid + '"></span>';
       var parts = rawHeadline.split('|');
-      headline.innerHTML = parts.map(function (part) { return part.trim(); }).join(dividerSpan);
+      headline.innerHTML = parts.map(function (part) {
+        return '<span class="mstr-part-' + uid + '">' + part.trim() + '</span>';
+      }).join(dividerSpan);
       header.style.backgroundColor = hexToRgba(str('--header-bg-color'), num('--header-bg-opacity'));
       body.style.backgroundColor   = hexToRgba(str('--body-bg-color'),   num('--body-bg-opacity'));
       var preset = str('--border-radius-preset'); var radius = str('--border-radius-size');
