@@ -53,6 +53,8 @@
 </style>
 </head>
 <body>
+<!-- Data source "grid": the chart reads the grid named in CONFIG.gridName (last attribute column = X-axis labels, CONFIG.gridColumn = values).
+     The data spans below are then used only outside MSTR (configurator preview) — their names may stay or be cleared. -->
 <!-- [INPUT][DATA] Metric — Y-axis values (separator-joined numbers), e.g. "3031235;3069311;3161581" -->
 <span id="mstr-data-y-INSTANCE" style="display:none">{[UAA Concat]}</span>
 <!-- [INPUT][DATA] Attribute — X-axis time labels (separator-joined strings), e.g. "2026-W17;2026-W18;2026-W19" -->
@@ -72,6 +74,13 @@ var CONFIG = {
   titleColor:      "#919FB4",
   headerValueShow: true,
   separator:       ";",
+  dataSource:      "concat",    // 'concat' = spans below | 'grid' = read a grid visualization on the page
+  gridName:        "Visualization 1",      // grid title (aria-label); last attribute column = X-axis labels
+  gridColumn:      "",    // metric column header with the values (empty = 1st metric column)
+  gridTotalLabel:  "Total",  // rows with this label are skipped (Total row); empty = keep all
+  gridEmptyLabel:  "No option",  // label for a row whose attribute is empty (NULL bucket); empty = skip it
+  gridEmptyZero:   true,                // grid: empty cell = 0
+  gridHide:        false,                     // grid: hide it visually (it stays rendered, so the data stays readable)
   valueFormat:     "compact",   // 'compact' | 'full'
   decimals:        2,
   scrollEnable:    true,                  // false = always fit all data, never a scrollbar
@@ -90,6 +99,8 @@ var CONFIG = {
   lastPulse:       true,
   barWidth:        60,                      // bars: % of the slot per data point
   barRadius:       2,                     // bars: rounded top corners (px)
+  barAltLabels:    "",  // bars: X labels drawn in barAltColor (comma-separated, case-insensitive)
+  barAltColor:     "#5C5C5C",
   valueLabels:     "all",   // 'all' | 'minmax' | 'last' | 'none'
   labelColor:      "#DEDEDE",
   labelFontSize:   10,
@@ -133,8 +144,107 @@ function parseNum(s) {
   else s = s.replace(',', '.');
   return parseFloat(s);
 }
-var rawY = ((document.getElementById('mstr-data-y-' + uid) || {}).textContent || '').split(CONFIG.separator);
-var rawX = ((document.getElementById('mstr-data-x-' + uid) || {}).textContent || '').split(CONFIG.separator).map(function(s) { return s.trim(); });
+function grab(id) { return ((document.getElementById(id + '-' + uid) || {}).textContent || '').split(CONFIG.separator); }
+/* every reader returns { rawX: [labels], rawY: [values], warn: '' } */
+function readConcat() { return { rawX: grab('mstr-data-x').map(function(s) { return s.trim(); }), rawY: grab('mstr-data-y'), warn: '' }; }
+/* ── MSTR grid reader ─────────────────────────────────────────────
+   Finds a grid visualization by its title (aria-label) and reads it from the DOM.
+   MSTR cell classes r-cN are FORMAT indexes (each metric format gets its own N), so the
+   structure is used instead: metric count from the grid model (gsi.mx), then in each row
+   the last M cells = metric values and the cell before them = last attribute (label). */
+function mstrGridFind(name) {
+  var boxes = document.querySelectorAll('.mstrmojo-VIBox[aria-label]'), k;
+  for (k = 0; k < boxes.length; k++) if (boxes[k].getAttribute('aria-label') === name) return boxes[k];
+  for (k = 0; k < boxes.length; k++) if (boxes[k].getAttribute('aria-label').indexOf(name) === 0) return boxes[k];
+  return null;
+}
+var mstrGridW = null;
+function mstrGridModel(box) {
+  var all = window.mstrmojo && window.mstrmojo.all;
+  if (mstrGridW && mstrGridW.gridData && mstrGridW.domNode && box.contains(mstrGridW.domNode)) return mstrGridW.gridData;
+  mstrGridW = null;
+  if (!all) return null;
+  for (var id in all) { var w = all[id]; if (w && w.gridData && w.domNode && box.contains(w.domNode)) { mstrGridW = w; return w.gridData; } }
+  return null;
+}
+/* returns { cols: [metric column headers], attrCols: [attribute column headers], rows: [{ label, attrs: [], vals: [] }], warn }
+   — or null when the grid is not on the page. attrs = one value per attribute column; merged (row-spanned) cells
+   are carried down from the row above, a col-spanned cell (e.g. "Total") fills every column it covers. */
+function mstrGridRead(name, emptyZero, hide) {
+  var box = mstrGridFind(name), k, r;
+  if (!box) return null;
+  if (hide && box.style.visibility !== 'hidden') box.style.visibility = 'hidden';
+  /* the data table: has grid cells and no nested table (MSTR also keeps an outer layout table and a header clone) */
+  var tables = box.querySelectorAll('table'), tbl = null;
+  for (k = 0; k < tables.length && !tbl; k++) if (tables[k].querySelector('td.xtab-td') && !tables[k].querySelector('table')) tbl = tables[k];
+  if (!tbl || tbl.rows.length < 2) return { cols: [], rows: [], warn: 'Grid "' + name + '" has no rows' };
+  function txt(cell) { return cell.textContent.replace(/\s+/g, ' ').trim(); }
+  var gd = null; try { gd = mstrGridModel(box); } catch (e) {}
+  var M = gd && gd.gsi && gd.gsi.mx ? gd.gsi.mx.length : 0;
+  if (!M) {  /* no model → metric count = trailing numeric/empty columns */
+    var NUMERIC = /^[-(]?[0-9.,\s\u00a0%]*[)]?$/;
+    M = Infinity;
+    for (r = 1; r < tbl.rows.length; r++) {
+      var cs = tbl.rows[r].cells, tr = 0;
+      while (tr < cs.length && NUMERIC.test(txt(cs[cs.length - 1 - tr]))) tr++;
+      M = Math.min(M, tr);
+    }
+    if (!isFinite(M) || M < 1) M = 1;
+  }
+  var hdr = tbl.rows[0].cells, cols = [], attrCols = [], rows = [], prev = [], s;
+  for (k = 0; k < M; k++) { var hc = hdr[hdr.length - M + k]; cols.push(hc ? txt(hc) : (gd && gd.gsi.mx[k] ? gd.gsi.mx[k].n : '')); }
+  for (k = 0; k < hdr.length - M; k++) for (s = 0; s < (hdr[k].colSpan || 1); s++) attrCols.push(txt(hdr[k]));
+  for (r = 1; r < tbl.rows.length; r++) {
+    var cells = tbl.rows[r].cells, vals = [];
+    if (cells.length < M) continue;
+    for (k = 0; k < M; k++) { var v = txt(cells[cells.length - M + k]); vals.push(v === '' && emptyZero ? '0' : v); }
+    /* attribute cells fill the attribute columns from the right; missing leading ones = merged cells from above */
+    var attrs = prev.slice(), pos = attrCols.length - 1;
+    for (k = cells.length - M - 1; k >= 0 && pos >= 0; k--) for (s = 0; s < (cells[k].colSpan || 1) && pos >= 0; s++) attrs[pos--] = txt(cells[k]);
+    prev = attrs;
+    rows.push({ label: cells.length > M ? txt(cells[cells.length - M - 1]) : '', attrs: attrs, vals: vals });
+  }
+  return { cols: cols, attrCols: attrCols, rows: rows, warn: '' };
+}
+/* column index by header name (case-insensitive), -1 = not in the grid */
+function mstrGridCol(cols, name) {
+  var n = String(name).trim().toLowerCase();
+  for (var k = 0; k < cols.length; k++) if (cols[k].toLowerCase() === n) return k;
+  return -1;
+}
+/* calls fn (debounced) whenever a grid on the page re-renders — e.g. after a page selector change */
+function mstrGridWatch(fn, ownClass) {
+  if (!window.MutationObserver) return;
+  var timer = 0;
+  new MutationObserver(function(muts) {
+    for (var q = 0; q < muts.length; q++) {
+      var tg = muts[q].target; if (tg.nodeType !== 1) tg = tg.parentNode;
+      if (!tg || !tg.closest || tg.closest('.' + ownClass) || !tg.closest('.mstrmojo-VIBox')) continue;
+      clearTimeout(timer); timer = setTimeout(fn, 250); return;
+    }
+  }).observe(document.body, { childList: true, subtree: true, characterData: true });
+}
+function readGrid() {
+  var g = mstrGridRead(CONFIG.gridName, CONFIG.gridEmptyZero, CONFIG.gridHide);
+  if (!g) {
+    if (!window.mstrmojo) return readConcat();  // outside MSTR (configurator preview) → sample data from the spans
+    return { rawX: [], rawY: [], warn: 'Grid "' + CONFIG.gridName + '" not found on this page \u2014 check its title' };
+  }
+  var idx = CONFIG.gridColumn ? mstrGridCol(g.cols, CONFIG.gridColumn) : 0;
+  if (idx < 0 || idx >= g.cols.length) return { rawX: [], rawY: [], warn: 'Column "' + CONFIG.gridColumn + '" not in grid "' + CONFIG.gridName + '" (has: ' + g.cols.join(', ') + ')' };
+  var tot = String(CONFIG.gridTotalLabel || '').trim().toLowerCase(), rx = [], ry = [];
+  g.rows.forEach(function(r) {
+    var lbl = r.label;
+    if (tot && lbl.toLowerCase() === tot) return;                                    // Total row
+    if (!lbl) { if (!CONFIG.gridEmptyLabel) return; lbl = CONFIG.gridEmptyLabel; }  // empty attribute = NULL bucket
+    rx.push(lbl); ry.push(r.vals[idx]);
+  });
+  return { rawX: rx, rawY: ry, warn: g.warn || '' };
+}
+
+function mount(src) {
+var dead = false;
+var rawY = src.rawY, rawX = src.rawX;
 var offset = rawX.length - rawY.length;  // always align labels to the END (latest data); extra or missing labels are the oldest ones
 var values = [], labels = [];
 for (var i = 0; i < rawY.length; i++) {
@@ -144,11 +254,14 @@ for (var i = 0; i < rawY.length; i++) {
 var n = values.length;
 /* X-axis diagnostics — shown inside the chart so a broken MSTR binding is visible, not silent */
 var xCount = rawX.filter(function(s) { return s.length > 0; }).length;
-var xWarn = xCount === 0 ? 'X-axis data is empty \u2014 check the X attribute in the container'
+var xWarn = n === 0 && src.warn ? src.warn : xCount === 0 ? 'X-axis data is empty \u2014 check the X attribute in the container'
   : xCount === 1 && n > 1 ? 'X-axis: 1 label for ' + n + ' values \u2014 check separator "' + CONFIG.separator + '"'
   : xCount < n ? 'X-axis: ' + xCount + ' labels for ' + n + ' values \u2014 oldest ' + (n - xCount) + ' points have no date'
   : '';
+if (n > 0 && src.warn) xWarn += (xWarn ? ' | ' : '') + src.warn;
 if (xWarn && window.console) console.warn('[Trend Line Chart] ' + xWarn);
+var ALT = {}; String(CONFIG.barAltLabels || '').split(',').forEach(function(s) { s = s.trim().toLowerCase(); if (s) ALT[s] = 1; });
+var altBar = labels.map(function(s) { return !!ALT[s.toLowerCase()]; });  // before truncation, so long labels still match
 var MAX_LBL = 20;
 labels = labels.map(function(s) { return s.length > MAX_LBL ? s.slice(0, MAX_LBL - 1) + '\u2026' : s; });
 
@@ -376,7 +489,7 @@ function render() {
       /* rounded corners only on the value end, flat on the zero line */
       var bd = 'M' + bx + ',' + y0 + 'L' + bx + ',' + (y1 + s * r) + 'Q' + bx + ',' + y1 + ',' + (bx + r) + ',' + y1
         + 'L' + (bx + bw - r) + ',' + y1 + 'Q' + (bx + bw) + ',' + y1 + ',' + (bx + bw) + ',' + (y1 + s * r) + 'L' + (bx + bw) + ',' + y0 + 'Z';
-      bars.push(el('path', { d: bd, fill: CONFIG.lineColor, style: 'transition:opacity 0.12s ease' }, svg));
+      bars.push(el('path', { d: bd, fill: altBar[i] ? CONFIG.barAltColor : CONFIG.lineColor, style: 'transition:opacity 0.12s ease' }, svg));
     }
   } else {
     var d = linePath(pts);
@@ -504,10 +617,31 @@ if (EXPAND.show && header) {
 }
 
 var rafId = 0;
-function schedule() { cancelAnimationFrame(rafId); rafId = requestAnimationFrame(render); }
-if (window.ResizeObserver) new ResizeObserver(schedule).observe(body); else window.addEventListener('resize', schedule);
+function schedule() { if (dead) return; cancelAnimationFrame(rafId); rafId = requestAnimationFrame(render); }
+var ro = null;
+if (window.ResizeObserver) { ro = new ResizeObserver(schedule); ro.observe(body); } else window.addEventListener('resize', schedule);
 schedule();
 setTimeout(schedule, 300);
+
+/* destroy — called before re-mounting with new data (grid changed after a selector change) */
+return function() {
+  dead = true; expanded = false; cancelAnimationFrame(rafId); if (ro) ro.disconnect();
+  [card, tip, typeof titleTip !== 'undefined' ? titleTip : null, typeof backdrop !== 'undefined' ? backdrop : null].forEach(function(e) { if (e && e.parentNode) e.parentNode.removeChild(e); });
+};
+}  // end mount()
+
+/* ── Load data, re-load when the source grid re-renders (page selector / filter change) ── */
+var destroy = null, lastSig = null;
+function load() {
+  var data = CONFIG.dataSource === 'grid' ? readGrid() : readConcat();
+  var sig = JSON.stringify(data);
+  if (sig === lastSig) return;  // nothing changed → keep the chart (and its scroll position)
+  lastSig = sig;
+  if (destroy) destroy();
+  destroy = mount(data);
+}
+load();
+if (CONFIG.dataSource === 'grid') mstrGridWatch(load, 'tlc-card-' + uid);
 })();
 </script>
 </body>

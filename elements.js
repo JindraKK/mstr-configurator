@@ -1928,7 +1928,7 @@ if (TRIGGER_PAGE_ID) { setInterval(checkUrl, URL_POLL_MS); checkUrl(); }
   id: 'trend-line-chart',
   name: 'Trend Line Chart',
   hasPreview: true,
-  description: 'Compact line or bar chart (e.g. UAA trend, histogram) that opens scrolled to the latest data. Horizontal scroll / drag / wheel to see history.',
+  description: 'Compact line or bar chart (e.g. UAA trend, histogram) that opens scrolled to the latest data. Horizontal scroll / drag / wheel to see history. Data from separator-joined concats OR straight from a grid on the page (page selectors work).',
   effectDescription: 'Smooth line chart with area fill and value labels — or a bar chart (Chart type: Bars), e.g. for a histogram. Unlike native MSTR charts it opens scrolled to the RIGHT (latest data) and stays pinned there on resize. Drag, mouse wheel or the scrollbar reveal history; the » button jumps back to the latest point.',
   groups: [
     { name: 'Basic', open: true, fields: [
@@ -1940,6 +1940,15 @@ if (TRIGGER_PAGE_ID) { setInterval(checkUrl, URL_POLL_MS); checkUrl(); }
       { key: 'valueFormat',     label: 'Value label format',         type: 'select',  default: 'compact', options: [{v:'compact',l:'Compact (3.03M)'},{v:'full',l:'Full (3,031,235)'}] },
       { key: 'decimals',        label: 'Decimal places',             type: 'number',  default: 2, min: 0, max: 4 },
       { key: 'helpId',          label: 'Help Overlay ID (leave empty to skip)', type: 'text', default: '' },
+    ]},
+    { name: 'Data source', open: true, fields: [
+      { key: 'dataSource',      label: 'Read data from',             type: 'select',  default: 'concat', options: [{v:'concat',l:'MSTR concat metrics (spans below)'},{v:'grid',l:'Grid visualization on the page'}] },
+      { key: 'gridName',        label: 'Grid: title (aria-label)',   type: 'text',    default: 'Visualization 1' },
+      { key: 'gridColumn',      label: 'Grid: value column (header name; empty = 1st metric column)', type: 'text', default: '' },
+      { key: 'gridTotalLabel',  label: 'Grid: skip rows labelled (Total row; empty = keep all)', type: 'text', default: 'Total' },
+      { key: 'gridEmptyLabel',  label: 'Grid: label for a row with an empty attribute (empty = skip that row)', type: 'text', default: 'No option' },
+      { key: 'gridEmptyZero',   label: 'Grid: empty cells count as 0', type: 'boolean', default: true },
+      { key: 'gridHide',        label: 'Grid: hide it (stays on the page as data source)', type: 'boolean', default: false },
     ]},
     { name: 'Scrolling', open: true, fields: [
       { key: 'scrollEnable',    label: 'Allow scrolling (off = always fit all data into the box)', type: 'boolean', default: true },
@@ -1962,6 +1971,8 @@ if (TRIGGER_PAGE_ID) { setInterval(checkUrl, URL_POLL_MS); checkUrl(); }
     { name: 'Bars', open: false, fields: [
       { key: 'barWidth',        label: 'Bar width (% of slot)',      type: 'number',  default: 60, min: 10, max: 100 },
       { key: 'barRadius',       label: 'Top corner radius (px)',     type: 'number',  default: 2, min: 0, max: 20 },
+      { key: 'barAltLabels',    label: 'Bars in 2nd color: X labels (comma-separated, e.g. No option)', type: 'text', default: '' },
+      { key: 'barAltColor',     label: 'Bar 2nd color',              type: 'color',   default: '#5C5C5C' },
     ]},
     { name: 'Labels & axes', open: true, fields: [
       { key: 'valueLabels',     label: 'Value labels',               type: 'select',  default: 'all', options: [{v:'all',l:'All (thinned when crowded)'},{v:'minmax',l:'Min, max and last'},{v:'last',l:'Last only'},{v:'none',l:'None'}] },
@@ -2059,6 +2070,8 @@ if (TRIGGER_PAGE_ID) { setInterval(checkUrl, URL_POLL_MS); checkUrl(); }
 </style>
 </head>
 <body>
+<!-- Data source "grid": the chart reads the grid named in CONFIG.gridName (last attribute column = X-axis labels, CONFIG.gridColumn = values).
+     The data spans below are then used only outside MSTR (configurator preview) — their names may stay or be cleared. -->
 <!-- [INPUT][DATA] Metric — Y-axis values (separator-joined numbers), e.g. "3031235;3069311;3161581" -->
 <span id="mstr-data-y-INSTANCE" style="display:none">{[${v.yData}]}</span>
 <!-- [INPUT][DATA] Attribute — X-axis time labels (separator-joined strings), e.g. "2026-W17;2026-W18;2026-W19" -->
@@ -2078,6 +2091,13 @@ var CONFIG = {
   titleColor:      ${JSON.stringify(c.titleColor)},
   headerValueShow: ${c.headerValueShow},
   separator:       ${JSON.stringify(c.separator)},
+  dataSource:      ${JSON.stringify(c.dataSource)},    // 'concat' = spans below | 'grid' = read a grid visualization on the page
+  gridName:        ${JSON.stringify(c.gridName)},      // grid title (aria-label); last attribute column = X-axis labels
+  gridColumn:      ${JSON.stringify(c.gridColumn)},    // metric column header with the values (empty = 1st metric column)
+  gridTotalLabel:  ${JSON.stringify(c.gridTotalLabel)},  // rows with this label are skipped (Total row); empty = keep all
+  gridEmptyLabel:  ${JSON.stringify(c.gridEmptyLabel)},  // label for a row whose attribute is empty (NULL bucket); empty = skip it
+  gridEmptyZero:   ${c.gridEmptyZero},                // grid: empty cell = 0
+  gridHide:        ${c.gridHide},                     // grid: hide it visually (it stays rendered, so the data stays readable)
   valueFormat:     ${JSON.stringify(c.valueFormat)},   // 'compact' | 'full'
   decimals:        ${c.decimals},
   scrollEnable:    ${c.scrollEnable},                  // false = always fit all data, never a scrollbar
@@ -2096,6 +2116,8 @@ var CONFIG = {
   lastPulse:       ${c.lastPulse},
   barWidth:        ${c.barWidth},                      // bars: % of the slot per data point
   barRadius:       ${c.barRadius},                     // bars: rounded top corners (px)
+  barAltLabels:    ${JSON.stringify(c.barAltLabels)},  // bars: X labels drawn in barAltColor (comma-separated, case-insensitive)
+  barAltColor:     ${JSON.stringify(c.barAltColor)},
   valueLabels:     ${JSON.stringify(c.valueLabels)},   // 'all' | 'minmax' | 'last' | 'none'
   labelColor:      ${JSON.stringify(c.labelColor)},
   labelFontSize:   ${c.labelFontSize},
@@ -2139,8 +2161,31 @@ function parseNum(s) {
   else s = s.replace(',', '.');
   return parseFloat(s);
 }
-var rawY = ((document.getElementById('mstr-data-y-' + uid) || {}).textContent || '').split(CONFIG.separator);
-var rawX = ((document.getElementById('mstr-data-x-' + uid) || {}).textContent || '').split(CONFIG.separator).map(function(s) { return s.trim(); });
+function grab(id) { return ((document.getElementById(id + '-' + uid) || {}).textContent || '').split(CONFIG.separator); }
+/* every reader returns { rawX: [labels], rawY: [values], warn: '' } */
+function readConcat() { return { rawX: grab('mstr-data-x').map(function(s) { return s.trim(); }), rawY: grab('mstr-data-y'), warn: '' }; }
+${GRID_JS}
+function readGrid() {
+  var g = mstrGridRead(CONFIG.gridName, CONFIG.gridEmptyZero, CONFIG.gridHide);
+  if (!g) {
+    if (!window.mstrmojo) return readConcat();  // outside MSTR (configurator preview) → sample data from the spans
+    return { rawX: [], rawY: [], warn: 'Grid "' + CONFIG.gridName + '" not found on this page \\u2014 check its title' };
+  }
+  var idx = CONFIG.gridColumn ? mstrGridCol(g.cols, CONFIG.gridColumn) : 0;
+  if (idx < 0 || idx >= g.cols.length) return { rawX: [], rawY: [], warn: 'Column "' + CONFIG.gridColumn + '" not in grid "' + CONFIG.gridName + '" (has: ' + g.cols.join(', ') + ')' };
+  var tot = String(CONFIG.gridTotalLabel || '').trim().toLowerCase(), rx = [], ry = [];
+  g.rows.forEach(function(r) {
+    var lbl = r.label;
+    if (tot && lbl.toLowerCase() === tot) return;                                    // Total row
+    if (!lbl) { if (!CONFIG.gridEmptyLabel) return; lbl = CONFIG.gridEmptyLabel; }  // empty attribute = NULL bucket
+    rx.push(lbl); ry.push(r.vals[idx]);
+  });
+  return { rawX: rx, rawY: ry, warn: g.warn || '' };
+}
+
+function mount(src) {
+var dead = false;
+var rawY = src.rawY, rawX = src.rawX;
 var offset = rawX.length - rawY.length;  // always align labels to the END (latest data); extra or missing labels are the oldest ones
 var values = [], labels = [];
 for (var i = 0; i < rawY.length; i++) {
@@ -2150,11 +2195,14 @@ for (var i = 0; i < rawY.length; i++) {
 var n = values.length;
 /* X-axis diagnostics — shown inside the chart so a broken MSTR binding is visible, not silent */
 var xCount = rawX.filter(function(s) { return s.length > 0; }).length;
-var xWarn = xCount === 0 ? 'X-axis data is empty \\u2014 check the X attribute in the container'
+var xWarn = n === 0 && src.warn ? src.warn : xCount === 0 ? 'X-axis data is empty \\u2014 check the X attribute in the container'
   : xCount === 1 && n > 1 ? 'X-axis: 1 label for ' + n + ' values \\u2014 check separator "' + CONFIG.separator + '"'
   : xCount < n ? 'X-axis: ' + xCount + ' labels for ' + n + ' values \\u2014 oldest ' + (n - xCount) + ' points have no date'
   : '';
+if (n > 0 && src.warn) xWarn += (xWarn ? ' | ' : '') + src.warn;
 if (xWarn && window.console) console.warn('[Trend Line Chart] ' + xWarn);
+var ALT = {}; String(CONFIG.barAltLabels || '').split(',').forEach(function(s) { s = s.trim().toLowerCase(); if (s) ALT[s] = 1; });
+var altBar = labels.map(function(s) { return !!ALT[s.toLowerCase()]; });  // before truncation, so long labels still match
 var MAX_LBL = 20;
 labels = labels.map(function(s) { return s.length > MAX_LBL ? s.slice(0, MAX_LBL - 1) + '\\u2026' : s; });
 
@@ -2382,7 +2430,7 @@ function render() {
       /* rounded corners only on the value end, flat on the zero line */
       var bd = 'M' + bx + ',' + y0 + 'L' + bx + ',' + (y1 + s * r) + 'Q' + bx + ',' + y1 + ',' + (bx + r) + ',' + y1
         + 'L' + (bx + bw - r) + ',' + y1 + 'Q' + (bx + bw) + ',' + y1 + ',' + (bx + bw) + ',' + (y1 + s * r) + 'L' + (bx + bw) + ',' + y0 + 'Z';
-      bars.push(el('path', { d: bd, fill: CONFIG.lineColor, style: 'transition:opacity 0.12s ease' }, svg));
+      bars.push(el('path', { d: bd, fill: altBar[i] ? CONFIG.barAltColor : CONFIG.lineColor, style: 'transition:opacity 0.12s ease' }, svg));
     }
   } else {
     var d = linePath(pts);
@@ -2510,10 +2558,31 @@ if (EXPAND.show && header) {
 }
 
 var rafId = 0;
-function schedule() { cancelAnimationFrame(rafId); rafId = requestAnimationFrame(render); }
-if (window.ResizeObserver) new ResizeObserver(schedule).observe(body); else window.addEventListener('resize', schedule);
+function schedule() { if (dead) return; cancelAnimationFrame(rafId); rafId = requestAnimationFrame(render); }
+var ro = null;
+if (window.ResizeObserver) { ro = new ResizeObserver(schedule); ro.observe(body); } else window.addEventListener('resize', schedule);
 schedule();
 setTimeout(schedule, 300);
+
+/* destroy — called before re-mounting with new data (grid changed after a selector change) */
+return function() {
+  dead = true; expanded = false; cancelAnimationFrame(rafId); if (ro) ro.disconnect();
+  [card, tip, typeof titleTip !== 'undefined' ? titleTip : null, typeof backdrop !== 'undefined' ? backdrop : null].forEach(function(e) { if (e && e.parentNode) e.parentNode.removeChild(e); });
+};
+}  // end mount()
+
+/* ── Load data, re-load when the source grid re-renders (page selector / filter change) ── */
+var destroy = null, lastSig = null;
+function load() {
+  var data = CONFIG.dataSource === 'grid' ? readGrid() : readConcat();
+  var sig = JSON.stringify(data);
+  if (sig === lastSig) return;  // nothing changed → keep the chart (and its scroll position)
+  lastSig = sig;
+  if (destroy) destroy();
+  destroy = mount(data);
+}
+load();
+if (CONFIG.dataSource === 'grid') mstrGridWatch(load, 'tlc-card-' + uid);
 })();
 <\/script>
 </body>
