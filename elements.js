@@ -3591,6 +3591,7 @@ fit();
       { key: 'dataSource',      label: 'Read data from',             type: 'select',  default: 'concat', options: [{v:'concat',l:'MSTR concat metrics (spans below)'},{v:'grid',l:'Grid visualization on the page'}] },
       { key: 'gridName',        label: 'Grid: title (aria-label)',   type: 'text',    default: 'Visualization 1' },
       { key: 'gridSeriesNames', label: 'Grid: series names from metric column headers', type: 'boolean', default: true },
+      { key: 'gridEmptyZero',   label: 'Grid: empty cells count as 0 (off = gap in the line)', type: 'boolean', default: true },
       { key: 'gridHide',        label: 'Grid: hide it (stays on the page as data source)', type: 'boolean', default: false },
     ]},
     { name: 'Scrolling', open: true, fields: [
@@ -3613,13 +3614,13 @@ fit();
     { name: 'Series', open: true, fields: [
       { key: 's1Name',           label: 'Series 1 — name (drives header value)', type: 'text', default: 'Customer count' },
       { key: 'lineColor',        label: 'Series 1 — color',                   type: 'color',   default: '#2EC4B6' },
-      { key: 's2Show',           label: 'Series 2 — show',                    type: 'boolean', default: true },
+      { key: 's2Show',           label: 'Series 2 — show (grid: every metric column is shown)', type: 'boolean', default: true },
       { key: 's2Name',           label: 'Series 2 — name',                    type: 'text',    default: 'With option' },
       { key: 's2Color',          label: 'Series 2 — color',                   type: 'color',   default: '#E0157A' },
-      { key: 's3Show',           label: 'Series 3 — show',                    type: 'boolean', default: false },
+      { key: 's3Show',           label: 'Series 3 — show (grid: every metric column is shown)', type: 'boolean', default: false },
       { key: 's3Name',           label: 'Series 3 — name',                    type: 'text',    default: 'Series 3' },
       { key: 's3Color',          label: 'Series 3 — color',                   type: 'color',   default: '#8B7CF6' },
-      { key: 's4Show',           label: 'Series 4 — show',                    type: 'boolean', default: false },
+      { key: 's4Show',           label: 'Series 4 — show (grid: every metric column is shown)', type: 'boolean', default: false },
       { key: 's4Name',           label: 'Series 4 — name',                    type: 'text',    default: 'Series 4' },
       { key: 's4Color',          label: 'Series 4 — color',                   type: 'color',   default: '#FF7F27' },
       { key: 'legendShow',       label: 'Show legend in header',              type: 'boolean', default: true },
@@ -3729,7 +3730,7 @@ fit();
 </style>
 </head>
 <body>
-<!-- Data source "grid": the chart reads the grid named in CONFIG.gridName (last attribute column = X-axis, metric columns = series 1..4).
+<!-- Data source "grid": the chart reads the grid named in CONFIG.gridName (last attribute column = X-axis, metric columns = series 1..4, all of them drawn).
      The spans below are then used only outside MSTR (configurator preview) — their names may stay or be cleared. -->
 <!-- [INPUT][DATA] Attribute — shared X-axis time labels (separator-joined strings), e.g. "2026-W47;2026-W48;2026-W49" -->
 <span id="mstr-data-x-INSTANCE" style="display:none">{[${v.xData}]}</span>
@@ -3755,6 +3756,7 @@ var CONFIG = {
   dataSource:      ${JSON.stringify(c.dataSource)},    // 'concat' = spans below | 'grid' = read a grid visualization on the page
   gridName:        ${JSON.stringify(c.gridName)},      // grid title (aria-label); last attribute column = X-axis, metric columns = series
   gridSeriesNames: ${c.gridSeriesNames},              // grid: series names from the metric column headers
+  gridEmptyZero:   ${c.gridEmptyZero},                // grid: empty cell = 0 (off = gap in the line)
   gridHide:        ${c.gridHide},                     // grid: hide it visually (it stays rendered, so the data stays readable)
   valueFormat:     ${JSON.stringify(c.valueFormat)},   // 'compact' | 'full'
   decimals:        ${c.decimals},
@@ -3838,8 +3840,18 @@ function findGrid() {
   for (k = 0; k < boxes.length; k++) if (boxes[k].getAttribute('aria-label').indexOf(CONFIG.gridName) === 0) return boxes[k];
   return null;
 }
+var gridW = null;
+/* the MSTR grid widget behind the box — its model knows the metric count and names (cell classes do not: r-cN are format indexes) */
+function gridModel(box) {
+  var all = window.mstrmojo && window.mstrmojo.all;
+  if (gridW && gridW.gridData && gridW.domNode && box.contains(gridW.domNode)) return gridW.gridData;
+  gridW = null;
+  if (!all) return null;
+  for (var id in all) { var w = all[id]; if (w && w.gridData && w.domNode && box.contains(w.domNode)) { gridW = w; return w.gridData; } }
+  return null;
+}
 function readGrid() {
-  var box = findGrid(), k, r, c;
+  var box = findGrid(), k, r;
   if (!box) {
     if (!window.mstrmojo) return readConcat();  // outside MSTR (configurator preview) → sample data from the spans
     return { rawX: [], raws: [], names: [], warn: 'Grid "' + CONFIG.gridName + '" not found on this page \\u2014 check its title' };
@@ -3848,31 +3860,40 @@ function readGrid() {
   /* the data table: has grid cells and no nested table (MSTR also keeps an outer layout table and a header clone) */
   var tables = box.querySelectorAll('table'), tbl = null;
   for (k = 0; k < tables.length && !tbl; k++) if (tables[k].querySelector('td.xtab-td') && !tables[k].querySelector('table')) tbl = tables[k];
-  if (!tbl) return { rawX: [], raws: [], names: [], warn: 'Grid "' + CONFIG.gridName + '" has no rows' };
-  /* MSTR cell classes: r-c0 = attribute element, r-c1 = metric header, r-c4 = metric value.
-     Rows with a merged (rowspan) attribute still end with their own last-attribute cell → that one is the X label. */
-  var VAL = /(^|\\s)r-c4-/, ELM = /(^|\\s)r-c0-/, MHD = /(^|\\s)r-c1-/;
-  var rawX = [], raws = [], names = [];
-  for (r = 0; r < tbl.rows.length; r++) {
-    var cells = tbl.rows[r].cells, vals = [], lbl = null;
-    for (c = 0; c < cells.length; c++) {
-      var cn = cells[c].className || '', tx = cells[c].textContent.trim();
-      if (MHD.test(cn)) names.push(tx); else if (VAL.test(cn)) vals.push(tx); else if (ELM.test(cn)) lbl = tx;
+  if (!tbl || tbl.rows.length < 2) return { rawX: [], raws: [], names: [], warn: 'Grid "' + CONFIG.gridName + '" has no rows' };
+  function txt(cell) { return cell.textContent.replace(/\\s+/g, ' ').trim(); }
+  /* metric count M: from the grid model, else = trailing numeric/empty columns (at least one label column stays) */
+  var gd = null; try { gd = gridModel(box); } catch (e) {}
+  var M = gd && gd.gsi && gd.gsi.mx ? gd.gsi.mx.length : 0;
+  if (!M) {
+    var NUMERIC = /^[-(]?[0-9.,\\s\\u00a0%]*[)]?$/;
+    M = Infinity;
+    for (r = 1; r < tbl.rows.length; r++) {
+      var cs = tbl.rows[r].cells, tr = 0;
+      while (tr < cs.length - 1 && NUMERIC.test(txt(cs[cs.length - 1 - tr]))) tr++;
+      M = Math.min(M, tr);
     }
-    if (lbl === null || !vals.length) continue;
-    rawX.push(lbl);
-    for (c = 0; c < vals.length; c++) (raws[c] = raws[c] || []).push(vals[c]);
+    if (!isFinite(M) || M < 1) M = 1;
   }
-  if (!rawX.length && tbl.rows.length > 1) {
-    /* unknown cell classes → plain table: last column = value, the one before = label, first row = header */
-    for (r = 1; r < tbl.rows.length; r++) { var cs = tbl.rows[r].cells; if (cs.length < 2) continue; rawX.push(cs[cs.length - 2].textContent.trim()); (raws[0] = raws[0] || []).push(cs[cs.length - 1].textContent.trim()); }
-    var hc0 = tbl.rows[0].cells; names = hc0.length ? [hc0[hc0.length - 1].textContent.trim()] : [];
+  /* first row = header (attribute names, then metric names); each data row = [merged attributes...] label, value 1..M */
+  var hdr = tbl.rows[0].cells, names = [], raws = [], rawX = [];
+  for (k = 0; k < M; k++) {
+    var hc = hdr[hdr.length - M + k];
+    names.push(hc ? txt(hc) : (gd && gd.gsi.mx[k] ? gd.gsi.mx[k].n : ''));
+    raws.push([]);
   }
+  for (r = 1; r < tbl.rows.length; r++) {
+    var cells = tbl.rows[r].cells;
+    if (cells.length < M + 1) continue;
+    rawX.push(txt(cells[cells.length - M - 1]));
+    for (k = 0; k < M; k++) { var v = txt(cells[cells.length - M + k]); raws[k].push(v === '' && CONFIG.gridEmptyZero ? '0' : v); }
+  }
+  if (raws.length > SER.list.length) raws.length = SER.list.length;  // max 4 series
   if (!CONFIG.gridSeriesNames) names = [];
   /* several period formats (2026-W40, 2026-10, 2026-10-03) = the grid is not filtered to one granularity */
   var shapes = {}; rawX.forEach(function(l) { shapes[l.replace(/[0-9]/g, '9')] = 1; });
   var warn = Object.keys(shapes).length > 1 ? 'Grid mixes ' + Object.keys(shapes).length + ' label formats \\u2014 filter it to one granularity (page selector)' : '';
-  return { rawX: rawX, raws: raws, names: names, warn: warn };
+  return { rawX: rawX, raws: raws, names: names, warn: warn, grid: true };
 }
 
 function mount(src) {
@@ -3880,7 +3901,7 @@ var dead = false;
 var rawX = src.rawX;
 var SERIES = [];
 SER.list.forEach(function(s, k) {
-  if (k > 0 && (!s.show || !src.raws[k])) return;  // grid: one series per metric column (max 4)
+  if (k > 0 && (!src.raws[k] || (!src.grid && !s.show))) return;  // grid: every metric column is a series (max 4)
   SERIES.push({ name: (src.names && src.names[k]) || s.name, color: s.color, raw: src.raws[k] || [] });
 });
 /* every series is aligned to the END (latest period) of the shared time axis; extra or missing entries are the oldest ones */
