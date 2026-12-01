@@ -14,7 +14,9 @@
 .kps-period-INSTANCE { color:#6B7890; white-space:nowrap; flex-shrink:0; }
 .kps-main-INSTANCE { display:flex; flex-direction:column; gap:8px; min-width:0; }
 .kps-main-INSTANCE.kps-side-INSTANCE { flex-direction:row; align-items:center; gap:16px; }
+.kps-vbox-INSTANCE { display:flex; flex-direction:column; gap:4px; min-width:0; max-width:100%; }
 .kps-value-INSTANCE { font-weight:bold; line-height:1.1; white-space:nowrap; }
+.kps-caption-INSTANCE { line-height:1.3; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
 .kps-chips-INSTANCE { display:flex; flex-wrap:wrap; gap:6px; min-width:0; }
 .kps-side-INSTANCE .kps-chips-INSTANCE { flex-direction:column; flex-wrap:nowrap; gap:4px; }
 .kps-chip-INSTANCE { display:inline-flex; align-items:baseline; gap:6px; white-space:nowrap; border-radius:5px; line-height:1.2; }
@@ -47,6 +49,8 @@
 <span id="mstr-data-l1-INSTANCE" style="display:none">{[Change Title]}</span>
 <span id="mstr-data-l2-INSTANCE" style="display:none">YoY</span>
 <span id="mstr-data-l3-INSTANCE" style="display:none"></span>
+<!-- [INPUT] Caption under the value (HTML) — {[MSTR field]}, [[Grid column]] or [[Column @ Row]] -->
+<div id="mstr-data-cap-INSTANCE" style="display:none"></div>
 <div id="kps-root-INSTANCE"></div>
 <script>
 (function() {
@@ -59,6 +63,16 @@ var CONFIG = {
   dotColor:        "#24DBC9",
   valueFormat:     "full",     // 'full' | 'compact' | 'asis'
   valueDecimals:   0,
+  captionFontSize: 13,
+  captionColor:    "#A0A0A0",
+  grid: {                               // source of [[Column]] values (title, value, caption)
+    name:        "",      // '' = no grid
+    valueColumn: "",   // '' = headline value from the MSTR metric field
+    rowValue:    "",      // row whose attribute equals this (dash/case-insensitive)
+    rowColumn:   "",     // '' = any attribute column
+    row:         "last",       // 'last' | 'first' — when rowValue is empty
+    hide:        false,
+  },
   changeFormat:    "auto",    // 'auto' | 'percent' | 'ratio'
   changeDecimals:  2,
   changePlus:      true,     // true = '+2.40%', false = '2.40%'
@@ -101,10 +115,136 @@ function fmtCompact(x) {
   if (a >= 1e3) return (x / 1e3).toFixed(Math.min(d, 1)) + 'K';
   return fmtFull(x);
 }
-var rawValue = grab('v');
-var numValue = parseNum(rawValue);
-var valueText = CONFIG.valueFormat === 'asis' || isNaN(numValue) || rawValue.indexOf('%') >= 0 ? (rawValue || '\u2014')
-  : CONFIG.valueFormat === 'compact' ? fmtCompact(numValue) : fmtFull(numValue);
+function valueTextOf(rawValue) {
+  var numValue = parseNum(rawValue);
+  return CONFIG.valueFormat === 'asis' || isNaN(numValue) || rawValue.indexOf('%') >= 0 ? (rawValue || '\u2014')
+    : CONFIG.valueFormat === 'compact' ? fmtCompact(numValue) : fmtFull(numValue);
+}
+var mstrValue = grab('v');
+var capEl = document.getElementById('mstr-data-cap-INSTANCE'), rawCaption = '';
+if (capEl) { capEl.id = 'mstr-data-cap-' + uid; rawCaption = capEl.innerHTML.replace(/\s*[\r\n]\s*/g, ' ').trim(); }
+
+/* ── Grid values: [[Column]] / [[Column @ Row]] ──────────────── */
+/* ── MSTR grid reader ─────────────────────────────────────────────
+   Finds a grid visualization by its title (aria-label) and reads it from the DOM.
+   MSTR cell classes r-cN are FORMAT indexes (each metric format gets its own N), so the
+   structure is used instead: metric count from the grid model (gsi.mx), then in each row
+   the last M cells = metric values and the cell before them = last attribute (label). */
+function mstrGridFind(name) {
+  var boxes = document.querySelectorAll('.mstrmojo-VIBox[aria-label]'), k;
+  for (k = 0; k < boxes.length; k++) if (boxes[k].getAttribute('aria-label') === name) return boxes[k];
+  for (k = 0; k < boxes.length; k++) if (boxes[k].getAttribute('aria-label').indexOf(name) === 0) return boxes[k];
+  return null;
+}
+var mstrGridW = null;
+function mstrGridModel(box) {
+  var all = window.mstrmojo && window.mstrmojo.all;
+  if (mstrGridW && mstrGridW.gridData && mstrGridW.domNode && box.contains(mstrGridW.domNode)) return mstrGridW.gridData;
+  mstrGridW = null;
+  if (!all) return null;
+  for (var id in all) { var w = all[id]; if (w && w.gridData && w.domNode && box.contains(w.domNode)) { mstrGridW = w; return w.gridData; } }
+  return null;
+}
+/* returns { cols: [metric column headers], attrCols: [attribute column headers], rows: [{ label, attrs: [], vals: [] }], warn }
+   — or null when the grid is not on the page. attrs = one value per attribute column; merged (row-spanned) cells
+   are carried down from the row above, a col-spanned cell (e.g. "Total") fills every column it covers. */
+function mstrGridRead(name, emptyZero, hide) {
+  var box = mstrGridFind(name), k, r;
+  if (!box) return null;
+  if (hide && box.style.visibility !== 'hidden') box.style.visibility = 'hidden';
+  /* the data table: has grid cells and no nested table (MSTR also keeps an outer layout table and a header clone) */
+  var tables = box.querySelectorAll('table'), tbl = null;
+  for (k = 0; k < tables.length && !tbl; k++) if (tables[k].querySelector('td.xtab-td') && !tables[k].querySelector('table')) tbl = tables[k];
+  if (!tbl || tbl.rows.length < 2) return { cols: [], rows: [], warn: 'Grid "' + name + '" has no rows' };
+  function txt(cell) { return cell.textContent.replace(/\s+/g, ' ').trim(); }
+  var gd = null; try { gd = mstrGridModel(box); } catch (e) {}
+  var M = gd && gd.gsi && gd.gsi.mx ? gd.gsi.mx.length : 0;
+  if (!M) {  /* no model → metric count = trailing numeric/empty columns */
+    var NUMERIC = /^[-(]?[0-9.,\s\u00a0%]*[)]?$/;
+    M = Infinity;
+    for (r = 1; r < tbl.rows.length; r++) {
+      var cs = tbl.rows[r].cells, tr = 0;
+      while (tr < cs.length && NUMERIC.test(txt(cs[cs.length - 1 - tr]))) tr++;
+      M = Math.min(M, tr);
+    }
+    if (!isFinite(M) || M < 1) M = 1;
+  }
+  var hdr = tbl.rows[0].cells, cols = [], attrCols = [], rows = [], prev = [], s;
+  for (k = 0; k < M; k++) { var hc = hdr[hdr.length - M + k]; cols.push(hc ? txt(hc) : (gd && gd.gsi.mx[k] ? gd.gsi.mx[k].n : '')); }
+  for (k = 0; k < hdr.length - M; k++) for (s = 0; s < (hdr[k].colSpan || 1); s++) attrCols.push(txt(hdr[k]));
+  for (r = 1; r < tbl.rows.length; r++) {
+    var cells = tbl.rows[r].cells, vals = [];
+    if (cells.length < M) continue;
+    for (k = 0; k < M; k++) { var v = txt(cells[cells.length - M + k]); vals.push(v === '' && emptyZero ? '0' : v); }
+    /* attribute cells fill the attribute columns from the right; missing leading ones = merged cells from above */
+    var attrs = prev.slice(), pos = attrCols.length - 1;
+    for (k = cells.length - M - 1; k >= 0 && pos >= 0; k--) for (s = 0; s < (cells[k].colSpan || 1) && pos >= 0; s++) attrs[pos--] = txt(cells[k]);
+    prev = attrs;
+    rows.push({ label: cells.length > M ? txt(cells[cells.length - M - 1]) : '', attrs: attrs, vals: vals });
+  }
+  return { cols: cols, attrCols: attrCols, rows: rows, warn: '' };
+}
+/* column index by header name (case-insensitive), -1 = not in the grid */
+function mstrGridCol(cols, name) {
+  var n = String(name).trim().toLowerCase();
+  for (var k = 0; k < cols.length; k++) if (cols[k].toLowerCase() === n) return k;
+  return -1;
+}
+/* calls fn (debounced) whenever a grid on the page re-renders — e.g. after a page selector change */
+function mstrGridWatch(fn, ownClass) {
+  if (!window.MutationObserver) return;
+  var timer = 0;
+  new MutationObserver(function(muts) {
+    for (var q = 0; q < muts.length; q++) {
+      var tg = muts[q].target; if (tg.nodeType !== 1) tg = tg.parentNode;
+      if (!tg || !tg.closest || tg.closest('.' + ownClass) || !tg.closest('.mstrmojo-VIBox')) continue;
+      clearTimeout(timer); timer = setTimeout(fn, 250); return;
+    }
+  }).observe(document.body, { childList: true, subtree: true, characterData: true });
+}
+function norm(s) { return String(s || '').toLowerCase().replace(/[\u2010-\u2015\u2212]/g, '-').replace(/\s+/g, ' ').replace(/ ?- ?/g, '-').trim(); }
+function escHtml(s) { return String(s).split('&').join('&amp;').split('<').join('&lt;').split('>').join('&gt;').split('"').join('&quot;'); }
+var TOKEN = /\[\[([^\]]+)\]\]/g;
+function hasToken(s) { return String(s).indexOf('[[') >= 0; }
+var useGrid = !!CONFIG.grid.name && (!!CONFIG.grid.valueColumn || hasToken(CONFIG.title) || hasToken(rawCaption));
+var grid = null;
+function readGrid() { grid = useGrid && window.mstrmojo ? mstrGridRead(CONFIG.grid.name, false, CONFIG.grid.hide) : null; }
+function findRow(want) {
+  var rows = grid.rows, ac = grid.attrCols || [], ci = -1, k;
+  if (!want) return rows.length ? rows[CONFIG.grid.row === 'first' ? 0 : rows.length - 1] : null;
+  if (CONFIG.grid.rowColumn) for (k = 0; k < ac.length; k++) if (norm(ac[k]) === norm(CONFIG.grid.rowColumn)) ci = k;
+  for (k = 0; k < rows.length; k++) {
+    var at = rows[k].attrs || [rows[k].label];
+    if (ci >= 0 ? norm(at[ci]) === norm(want) : at.some(function(a) { return norm(a) === norm(want); })) return rows[k];
+  }
+  return null;
+}
+/* one token → { text } | { miss: reason } | { preview: column name } (configurator preview, outside MSTR) */
+function gridValue(tok) {
+  var parts = tok.split('@'), col = parts[0].trim(), want = parts.length > 1 ? parts.slice(1).join('@').trim() : CONFIG.grid.rowValue;
+  if (!window.mstrmojo) return { preview: col };  // configurator preview: show the column name
+  if (!CONFIG.grid.name) return { miss: 'No grid set (Grid values: title)' };
+  if (!grid) return { miss: 'Grid "' + CONFIG.grid.name + '" not found on this page' };
+  var row = findRow(want);
+  if (!row) return { miss: 'No row "' + (want || '') + '" in grid "' + CONFIG.grid.name + '"' };
+  var k = mstrGridCol(grid.cols, col);
+  if (k >= 0) return { text: row.vals[k] };
+  var ac = grid.attrCols || [];
+  for (k = 0; k < ac.length; k++) if (norm(ac[k]) === norm(col)) return { text: (row.attrs || [])[k] || '' };
+  return { miss: 'Column "' + col + '" not in grid "' + CONFIG.grid.name + '"' };
+}
+function fillHtml(s) {
+  return s.replace(TOKEN, function(m, tok) {
+    var r = gridValue(tok);
+    if (r.preview != null) return '<span style="border-bottom:1px dotted currentColor" title="Grid value (preview)">' + escHtml(r.preview) + '</span>';
+    if (r.miss) return '<span title="' + escHtml(r.miss) + '">\u2014</span>';
+    return escHtml(r.text);
+  });
+}
+function fillText(s) {
+  return String(s).replace(TOKEN, function(m, tok) { var r = gridValue(tok); return r.preview != null ? r.preview : r.miss ? '\u2014' : r.text; });
+}
+readGrid();
 var period = grab('p');
 var changes = [];
 ['1', '2', '3'].forEach(function(k) {
@@ -134,15 +274,32 @@ card.style.textAlign = CONFIG.align;
 var head = div('kps-head', card);
 head.style.justifyContent = JUSTIFY;
 if (CONFIG.dotShow) { var dot = div('kps-dot', head); dot.style.background = CONFIG.dotColor; dot.style.boxShadow = '0 0 6px 1px ' + rgba(CONFIG.dotColor, 0.55); }
-var title = div('kps-title', head, 'span'); title.textContent = CONFIG.title;
+var title = div('kps-title', head, 'span');
 title.style.fontSize = CONFIG.titleFontSize + 'px'; title.style.color = CONFIG.titleColor;
 if (period) { var per = div('kps-period', head, 'span'); per.textContent = period; per.style.fontSize = Math.max(8, CONFIG.titleFontSize - 2) + 'px'; }
 
 var main = div('kps-main', card);
 if (CONFIG.changesPosition === 'right') { main.className += ' kps-side-' + uid; main.style.justifyContent = JUSTIFY; }
 else main.style.alignItems = JUSTIFY;
-var valueEl = div('kps-value', main, 'span'); valueEl.textContent = valueText;
+var vbox = div('kps-vbox', main); vbox.style.alignItems = JUSTIFY;
+var valueEl = div('kps-value', vbox, 'span');
 valueEl.style.color = CONFIG.valueColor;
+var captionEl = null;
+if (rawCaption) {
+  captionEl = div('kps-caption', vbox);
+  captionEl.style.fontSize = CONFIG.captionFontSize + 'px'; captionEl.style.color = CONFIG.captionColor;
+}
+var lastCaption = null;
+function renderValues() {
+  if (CONFIG.grid.valueColumn) {
+    var r = gridValue(CONFIG.grid.valueColumn);
+    valueEl.textContent = r.preview != null ? r.preview : r.miss ? '\u2014' : valueTextOf(r.text);
+    valueEl.title = r.miss || '';
+  } else valueEl.textContent = valueTextOf(mstrValue);
+  title.textContent = fillText(CONFIG.title);
+  if (captionEl) { var h = fillHtml(rawCaption); if (h !== lastCaption) { lastCaption = h; captionEl.innerHTML = h; } }
+}
+renderValues();
 
 if (changes.length) {
   var chips = div('kps-chips', main);
@@ -195,6 +352,7 @@ function fit() {
 if (window.ResizeObserver) new ResizeObserver(function() { requestAnimationFrame(fit); }).observe(card);
 else window.addEventListener('resize', fit);
 fit();
+if (useGrid && window.mstrmojo) mstrGridWatch(function() { readGrid(); renderValues(); fit(); }, 'kps-card-' + uid);
 })();
 </script>
 </body>

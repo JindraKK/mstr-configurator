@@ -3186,16 +3186,29 @@ setTimeout(schedule, 300);
   id: 'kpi-summary',
   name: 'KPI Summary',
   hasPreview: true,
-  description: 'Headline value with up to three change chips (e.g. 4W / YoY), no chart. Pairs well with a Trend Line Chart next to it.',
-  effectDescription: 'One big headline value with a colored dot and title, plus up to three change chips (▲/▼ colored by sign). Change labels can be plain text or an MSTR field such as {[Change Title]}, so they follow the time aggregation filter. A change whose MSTR field is left empty is hidden. The value shrinks automatically when the container is too narrow.',
+  description: 'Headline value with an optional caption and up to three change chips (e.g. 4W / YoY), no chart. Value, title and caption can come from MSTR fields or from a grid on the page (page selectors work).',
+  effectDescription: 'One big headline value with a colored dot and title, plus up to three change chips (▲/▼ colored by sign). Change labels can be plain text or an MSTR field such as {[Change Title]}, so they follow the time aggregation filter. A change whose MSTR field is left empty is hidden. The value shrinks automatically when the container is too narrow. A caption line under the value (e.g. "24 of 33 with option") takes {[MSTR fields]} and [[Grid column]] values; [[Column @ Row]] reads another row of the grid (e.g. [[Customers @ Total]]). Grid values are re-read when page selectors change.',
   groups: [
     { name: 'Basic', open: true, fields: [
-      { key: 'title',          label: 'Title',                        type: 'text',    default: 'Linear TV' },
+      { key: 'title',          label: 'Title — text or [[Grid column]]', type: 'text',  default: 'Linear TV' },
       { key: 'dotShow',        label: 'Show colored dot before title', type: 'boolean', default: true },
       { key: 'dotColor',       label: 'Dot color',                    type: 'color',   default: '#24DBC9' },
       { key: 'valueFormat',    label: 'Value format',                 type: 'select',  default: 'full', options: [{v:'full',l:'Full (2,748,275)'},{v:'compact',l:'Compact (2.75M)'},{v:'asis',l:'As provided by MSTR (always text)'}] },
       { key: 'valueDecimals',  label: 'Value decimal places',         type: 'number',  default: 0, min: 0, max: 4 },
       { key: 'helpId',         label: 'Help Overlay ID (leave empty to skip)', type: 'text', default: '' },
+    ]},
+    { name: 'Caption', open: true, fields: [
+      { key: 'caption',         label: 'Caption under the value (HTML) — {[MSTR field]}, [[Grid column]] or [[Column @ Row]]; empty = none', type: 'text', default: '' },
+      { key: 'captionFontSize', label: 'Caption font size (px)',       type: 'number',  default: 13, min: 8, max: 30 },
+      { key: 'captionColor',    label: 'Caption color',                type: 'color',   default: '#A0A0A0' },
+    ]},
+    { name: 'Grid values', open: false, fields: [
+      { key: 'gridName',       label: 'Grid: title (aria-label) — source of [[Column]] values; empty = no grid', type: 'text', default: '' },
+      { key: 'valueColumn',    label: 'Headline value from grid column (empty = MSTR metric field below; "Col @ Row" works too)', type: 'text', default: '' },
+      { key: 'rowValue',       label: 'Row: attribute value to pick (e.g. Day 0; empty = first/last row below)', type: 'text', default: '' },
+      { key: 'rowColumn',      label: 'Row: attribute column to search (header name; empty = any attribute column)', type: 'text', default: '' },
+      { key: 'gridRow',        label: 'Row when no value is given',   type: 'select',  default: 'last', options: [{v:'last',l:'Last row (one-row grid, or Total at the bottom)'},{v:'first',l:'First row (Total at the top)'}] },
+      { key: 'gridHide',       label: 'Grid: hide it (stays on the page as data source)', type: 'boolean', default: false },
     ]},
     { name: 'Changes', open: true, fields: [
       { key: 'change1Label',   label: 'Change 1 label (text or MSTR field)', type: 'text', default: '{[Change Title]}' },
@@ -3227,7 +3240,7 @@ setTimeout(schedule, 300);
     ]},
   ],
   mstrVars: [
-    { key: 'valueData',   label: 'Metric — headline value (number, or text such as "6h 24m" — text is shown as-is)', default: 'Linear TV Users',      fakeValue: '2748275' },
+    { key: 'valueData',   label: 'Metric — headline value (number, or text such as "6h 24m" — text is shown as-is; ignored when taken from a grid)', default: 'Linear TV Users',      fakeValue: '2748275' },
     { key: 'periodData',  label: 'Period / date next to title (optional, empty = none)', default: '',               fakeValue: '2026-10-17' },
     { key: 'change1Data', label: 'Metric — change 1 (empty = hidden)',              default: 'Linear TV 4W Change',  fakeValue: '-0.70%' },
     { key: 'change2Data', label: 'Metric — change 2 (empty = hidden)',              default: 'Linear TV YoY Change', fakeValue: '-1.93%' },
@@ -3253,7 +3266,9 @@ setTimeout(schedule, 300);
 .kps-period-INSTANCE { color:#6B7890; white-space:nowrap; flex-shrink:0; }
 .kps-main-INSTANCE { display:flex; flex-direction:column; gap:8px; min-width:0; }
 .kps-main-INSTANCE.kps-side-INSTANCE { flex-direction:row; align-items:center; gap:16px; }
+.kps-vbox-INSTANCE { display:flex; flex-direction:column; gap:4px; min-width:0; max-width:100%; }
 .kps-value-INSTANCE { font-weight:bold; line-height:1.1; white-space:nowrap; }
+.kps-caption-INSTANCE { line-height:1.3; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
 .kps-chips-INSTANCE { display:flex; flex-wrap:wrap; gap:6px; min-width:0; }
 .kps-side-INSTANCE .kps-chips-INSTANCE { flex-direction:column; flex-wrap:nowrap; gap:4px; }
 .kps-chip-INSTANCE { display:inline-flex; align-items:baseline; gap:6px; white-space:nowrap; border-radius:5px; line-height:1.2; }
@@ -3286,6 +3301,8 @@ setTimeout(schedule, 300);
 <span id="mstr-data-l1-INSTANCE" style="display:none">${esc(c.change1Label)}</span>
 <span id="mstr-data-l2-INSTANCE" style="display:none">${esc(c.change2Label)}</span>
 <span id="mstr-data-l3-INSTANCE" style="display:none">${esc(c.change3Label)}</span>
+<!-- [INPUT] Caption under the value (HTML) — {[MSTR field]}, [[Grid column]] or [[Column @ Row]] -->
+<div id="mstr-data-cap-INSTANCE" style="display:none">${c.caption}</div>
 <div id="kps-root-INSTANCE"></div>
 <script>
 (function() {
@@ -3298,6 +3315,16 @@ var CONFIG = {
   dotColor:        ${JSON.stringify(c.dotColor)},
   valueFormat:     ${JSON.stringify(c.valueFormat)},     // 'full' | 'compact' | 'asis'
   valueDecimals:   ${c.valueDecimals},
+  captionFontSize: ${c.captionFontSize},
+  captionColor:    ${JSON.stringify(c.captionColor)},
+  grid: {                               // source of [[Column]] values (title, value, caption)
+    name:        ${JSON.stringify(c.gridName)},      // '' = no grid
+    valueColumn: ${JSON.stringify(c.valueColumn)},   // '' = headline value from the MSTR metric field
+    rowValue:    ${JSON.stringify(c.rowValue)},      // row whose attribute equals this (dash/case-insensitive)
+    rowColumn:   ${JSON.stringify(c.rowColumn)},     // '' = any attribute column
+    row:         ${JSON.stringify(c.gridRow)},       // 'last' | 'first' — when rowValue is empty
+    hide:        ${c.gridHide},
+  },
   changeFormat:    ${JSON.stringify(c.changeFormat)},    // 'auto' | 'percent' | 'ratio'
   changeDecimals:  ${c.changeDecimals},
   changePlus:      ${c.changePlus},     // true = '+2.40%', false = '2.40%'
@@ -3340,10 +3367,60 @@ function fmtCompact(x) {
   if (a >= 1e3) return (x / 1e3).toFixed(Math.min(d, 1)) + 'K';
   return fmtFull(x);
 }
-var rawValue = grab('v');
-var numValue = parseNum(rawValue);
-var valueText = CONFIG.valueFormat === 'asis' || isNaN(numValue) || rawValue.indexOf('%') >= 0 ? (rawValue || '\\u2014')
-  : CONFIG.valueFormat === 'compact' ? fmtCompact(numValue) : fmtFull(numValue);
+function valueTextOf(rawValue) {
+  var numValue = parseNum(rawValue);
+  return CONFIG.valueFormat === 'asis' || isNaN(numValue) || rawValue.indexOf('%') >= 0 ? (rawValue || '\\u2014')
+    : CONFIG.valueFormat === 'compact' ? fmtCompact(numValue) : fmtFull(numValue);
+}
+var mstrValue = grab('v');
+var capEl = document.getElementById('mstr-data-cap-INSTANCE'), rawCaption = '';
+if (capEl) { capEl.id = 'mstr-data-cap-' + uid; rawCaption = capEl.innerHTML.replace(/\\s*[\\r\\n]\\s*/g, ' ').trim(); }
+
+/* ── Grid values: [[Column]] / [[Column @ Row]] ──────────────── */
+${GRID_JS}
+function norm(s) { return String(s || '').toLowerCase().replace(/[\\u2010-\\u2015\\u2212]/g, '-').replace(/\\s+/g, ' ').replace(/ ?- ?/g, '-').trim(); }
+function escHtml(s) { return String(s).split('&').join('&amp;').split('<').join('&lt;').split('>').join('&gt;').split('"').join('&quot;'); }
+var TOKEN = /\\[\\[([^\\]]+)\\]\\]/g;
+function hasToken(s) { return String(s).indexOf('[[') >= 0; }
+var useGrid = !!CONFIG.grid.name && (!!CONFIG.grid.valueColumn || hasToken(CONFIG.title) || hasToken(rawCaption));
+var grid = null;
+function readGrid() { grid = useGrid && window.mstrmojo ? mstrGridRead(CONFIG.grid.name, false, CONFIG.grid.hide) : null; }
+function findRow(want) {
+  var rows = grid.rows, ac = grid.attrCols || [], ci = -1, k;
+  if (!want) return rows.length ? rows[CONFIG.grid.row === 'first' ? 0 : rows.length - 1] : null;
+  if (CONFIG.grid.rowColumn) for (k = 0; k < ac.length; k++) if (norm(ac[k]) === norm(CONFIG.grid.rowColumn)) ci = k;
+  for (k = 0; k < rows.length; k++) {
+    var at = rows[k].attrs || [rows[k].label];
+    if (ci >= 0 ? norm(at[ci]) === norm(want) : at.some(function(a) { return norm(a) === norm(want); })) return rows[k];
+  }
+  return null;
+}
+/* one token → { text } | { miss: reason } | { preview: column name } (configurator preview, outside MSTR) */
+function gridValue(tok) {
+  var parts = tok.split('@'), col = parts[0].trim(), want = parts.length > 1 ? parts.slice(1).join('@').trim() : CONFIG.grid.rowValue;
+  if (!window.mstrmojo) return { preview: col };  // configurator preview: show the column name
+  if (!CONFIG.grid.name) return { miss: 'No grid set (Grid values: title)' };
+  if (!grid) return { miss: 'Grid "' + CONFIG.grid.name + '" not found on this page' };
+  var row = findRow(want);
+  if (!row) return { miss: 'No row "' + (want || '') + '" in grid "' + CONFIG.grid.name + '"' };
+  var k = mstrGridCol(grid.cols, col);
+  if (k >= 0) return { text: row.vals[k] };
+  var ac = grid.attrCols || [];
+  for (k = 0; k < ac.length; k++) if (norm(ac[k]) === norm(col)) return { text: (row.attrs || [])[k] || '' };
+  return { miss: 'Column "' + col + '" not in grid "' + CONFIG.grid.name + '"' };
+}
+function fillHtml(s) {
+  return s.replace(TOKEN, function(m, tok) {
+    var r = gridValue(tok);
+    if (r.preview != null) return '<span style="border-bottom:1px dotted currentColor" title="Grid value (preview)">' + escHtml(r.preview) + '</span>';
+    if (r.miss) return '<span title="' + escHtml(r.miss) + '">\\u2014</span>';
+    return escHtml(r.text);
+  });
+}
+function fillText(s) {
+  return String(s).replace(TOKEN, function(m, tok) { var r = gridValue(tok); return r.preview != null ? r.preview : r.miss ? '\\u2014' : r.text; });
+}
+readGrid();
 var period = grab('p');
 var changes = [];
 ['1', '2', '3'].forEach(function(k) {
@@ -3373,15 +3450,32 @@ ${c.helpId ? `card.setAttribute('data-help-id', ${JSON.stringify(c.helpId)});` :
 var head = div('kps-head', card);
 head.style.justifyContent = JUSTIFY;
 if (CONFIG.dotShow) { var dot = div('kps-dot', head); dot.style.background = CONFIG.dotColor; dot.style.boxShadow = '0 0 6px 1px ' + rgba(CONFIG.dotColor, 0.55); }
-var title = div('kps-title', head, 'span'); title.textContent = CONFIG.title;
+var title = div('kps-title', head, 'span');
 title.style.fontSize = CONFIG.titleFontSize + 'px'; title.style.color = CONFIG.titleColor;
 if (period) { var per = div('kps-period', head, 'span'); per.textContent = period; per.style.fontSize = Math.max(8, CONFIG.titleFontSize - 2) + 'px'; }
 
 var main = div('kps-main', card);
 if (CONFIG.changesPosition === 'right') { main.className += ' kps-side-' + uid; main.style.justifyContent = JUSTIFY; }
 else main.style.alignItems = JUSTIFY;
-var valueEl = div('kps-value', main, 'span'); valueEl.textContent = valueText;
+var vbox = div('kps-vbox', main); vbox.style.alignItems = JUSTIFY;
+var valueEl = div('kps-value', vbox, 'span');
 valueEl.style.color = CONFIG.valueColor;
+var captionEl = null;
+if (rawCaption) {
+  captionEl = div('kps-caption', vbox);
+  captionEl.style.fontSize = CONFIG.captionFontSize + 'px'; captionEl.style.color = CONFIG.captionColor;
+}
+var lastCaption = null;
+function renderValues() {
+  if (CONFIG.grid.valueColumn) {
+    var r = gridValue(CONFIG.grid.valueColumn);
+    valueEl.textContent = r.preview != null ? r.preview : r.miss ? '\\u2014' : valueTextOf(r.text);
+    valueEl.title = r.miss || '';
+  } else valueEl.textContent = valueTextOf(mstrValue);
+  title.textContent = fillText(CONFIG.title);
+  if (captionEl) { var h = fillHtml(rawCaption); if (h !== lastCaption) { lastCaption = h; captionEl.innerHTML = h; } }
+}
+renderValues();
 
 if (changes.length) {
   var chips = div('kps-chips', main);
@@ -3434,6 +3528,7 @@ function fit() {
 if (window.ResizeObserver) new ResizeObserver(function() { requestAnimationFrame(fit); }).observe(card);
 else window.addEventListener('resize', fit);
 fit();
+if (useGrid && window.mstrmojo) mstrGridWatch(function() { readGrid(); renderValues(); fit(); }, 'kps-card-' + uid);
 })();
 <\/script>
 </body>
