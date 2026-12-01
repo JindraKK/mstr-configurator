@@ -24,7 +24,9 @@ function mstrGridModel(box) {
   for (var id in all) { var w = all[id]; if (w && w.gridData && w.domNode && box.contains(w.domNode)) { mstrGridW = w; return w.gridData; } }
   return null;
 }
-/* returns { cols: [metric column headers], rows: [{ label, vals: [] }], warn } — or null when the grid is not on the page */
+/* returns { cols: [metric column headers], attrCols: [attribute column headers], rows: [{ label, attrs: [], vals: [] }], warn }
+   — or null when the grid is not on the page. attrs = one value per attribute column; merged (row-spanned) cells
+   are carried down from the row above, a col-spanned cell (e.g. "Total") fills every column it covers. */
 function mstrGridRead(name, emptyZero, hide) {
   var box = mstrGridFind(name), k, r;
   if (!box) return null;
@@ -46,15 +48,20 @@ function mstrGridRead(name, emptyZero, hide) {
     }
     if (!isFinite(M) || M < 1) M = 1;
   }
-  var hdr = tbl.rows[0].cells, cols = [], rows = [];
+  var hdr = tbl.rows[0].cells, cols = [], attrCols = [], rows = [], prev = [], s;
   for (k = 0; k < M; k++) { var hc = hdr[hdr.length - M + k]; cols.push(hc ? txt(hc) : (gd && gd.gsi.mx[k] ? gd.gsi.mx[k].n : '')); }
+  for (k = 0; k < hdr.length - M; k++) for (s = 0; s < (hdr[k].colSpan || 1); s++) attrCols.push(txt(hdr[k]));
   for (r = 1; r < tbl.rows.length; r++) {
     var cells = tbl.rows[r].cells, vals = [];
     if (cells.length < M) continue;
     for (k = 0; k < M; k++) { var v = txt(cells[cells.length - M + k]); vals.push(v === '' && emptyZero ? '0' : v); }
-    rows.push({ label: cells.length > M ? txt(cells[cells.length - M - 1]) : '', vals: vals });
+    /* attribute cells fill the attribute columns from the right; missing leading ones = merged cells from above */
+    var attrs = prev.slice(), pos = attrCols.length - 1;
+    for (k = cells.length - M - 1; k >= 0 && pos >= 0; k--) for (s = 0; s < (cells[k].colSpan || 1) && pos >= 0; s++) attrs[pos--] = txt(cells[k]);
+    prev = attrs;
+    rows.push({ label: cells.length > M ? txt(cells[cells.length - M - 1]) : '', attrs: attrs, vals: vals });
   }
-  return { cols: cols, rows: rows, warn: '' };
+  return { cols: cols, attrCols: attrCols, rows: rows, warn: '' };
 }
 /* column index by header name (case-insensitive), -1 = not in the grid */
 function mstrGridCol(cols, name) {
@@ -4439,6 +4446,274 @@ function load() {
 }
 load();
 if (CONFIG.dataSource === 'grid') mstrGridWatch(load, 'tlc-card-' + uid);
+})();
+<\/script>
+</body>
+</html>`;
+  }
+},
+
+// ══════════════════════════════════════════════════════════════
+// 19. SEGMENTED BAR CARD
+// ══════════════════════════════════════════════════════════════
+{
+  id: 'segmented-bar',
+  name: 'Segmented Bar Card',
+  hasPreview: true,
+  description: 'One group from a grid (e.g. Netflix) as a headline value, its share of the grid Total and a stacked bar split by a second attribute (e.g. Day 0 / Days 1-4 / Days 5+). One grid can feed several cards — each card filters its own group.',
+  effectDescription: 'Reads a grid with two attribute columns (group + bucket) and one metric. Keeps only the rows whose group column equals the filter value (empty filter = the whole grid), sums them into the headline value and shows that as a percentage of the grid Total row (detected by the text "Total", top or bottom). Below, a stacked bar with one segment per bucket (in the configured order, missing buckets = 0) and a legend with the bucket values. Segment colors are shades of the main color unless listed explicitly. Re-reads the grid when a page selector changes it.',
+  groups: [
+    { name: 'Basic', open: true, fields: [
+      { key: 'title',          label: 'Title (empty = the filter value)', type: 'text', default: '' },
+      { key: 'squareShow',     label: 'Show colored square before title', type: 'boolean', default: true },
+      { key: 'mainColor',      label: 'Main color (square + first segment)', type: 'color', default: '#FF8C1A' },
+      { key: 'valueDecimals',  label: 'Value decimal places',             type: 'number',  default: 0, min: 0, max: 4 },
+      { key: 'helpId',         label: 'Help Overlay ID (leave empty to skip)', type: 'text', default: '' },
+    ]},
+    { name: 'Grid data', open: true, fields: [
+      { key: 'gridName',       label: 'Grid: title (aria-label)',         type: 'text',    default: 'DS Options' },
+      { key: 'groupColumn',    label: 'Filter column (header name; empty = first attribute column)', type: 'text', default: '' },
+      { key: 'groupValue',     label: 'Filter value (e.g. Netflix; empty = whole grid)', type: 'text', default: 'Netflix' },
+      { key: 'bucketColumn',   label: 'Segment column (header name; empty = last attribute column)', type: 'text', default: '' },
+      { key: 'metricColumn',   label: 'Metric column (header name; empty = first metric)', type: 'text', default: 'Customers' },
+      { key: 'totalLabel',     label: 'Total row text (detects the Total row, top or bottom)', type: 'text', default: 'Total' },
+      { key: 'gridHide',       label: 'Grid: hide it (stays on the page as data source)', type: 'boolean', default: false },
+    ]},
+    { name: 'Segments', open: true, fields: [
+      { key: 'buckets',        label: 'Segments in order, ";"-separated (empty = grid order; shown text, matching ignores dash type)', type: 'text', default: 'Day 0; Days 1–4; Days 5+' },
+      { key: 'segmentColors',  label: 'Segment colors, ";"-separated (empty = shades of the main color)', type: 'text', default: '' },
+      { key: 'shadeStep',      label: 'Shade step (0–0.5, how much darker each next segment is)', type: 'number', default: 0.35, min: 0, max: 0.5, step: 0.05 },
+      { key: 'showZero',       label: 'Show segments with 0 in the legend', type: 'boolean', default: true },
+      { key: 'legendShow',     label: 'Show legend under the bar',         type: 'boolean', default: true },
+    ]},
+    { name: 'Percentage', open: true, fields: [
+      { key: 'pctBase',        label: 'Percentage of',                    type: 'select',  default: 'total', options: [{v:'total',l:'Grid Total row (fallback: sum of all rows)'},{v:'sum',l:'Sum of all grid rows'},{v:'none',l:'No percentage'}] },
+      { key: 'pctDecimals',    label: 'Percent decimal places',           type: 'number',  default: 1, min: 0, max: 3 },
+      { key: 'pctSuffix',      label: 'Text after the percentage',        type: 'text',    default: 'of options' },
+    ]},
+    { name: 'Layout', open: true, fields: [
+      { key: 'titleFontSize',  label: 'Title font size (px)',             type: 'number',  default: 15, min: 8, max: 30 },
+      { key: 'valueFontSize',  label: 'Value font size (px)',             type: 'number',  default: 34, min: 12, max: 80 },
+      { key: 'pctFontSize',    label: 'Percentage font size (px)',        type: 'number',  default: 15, min: 8, max: 30 },
+      { key: 'barHeight',      label: 'Bar height (px)',                  type: 'number',  default: 18, min: 2, max: 60 },
+      { key: 'barRadius',      label: 'Bar corner radius (px)',           type: 'number',  default: 0, min: 0, max: 30 },
+      { key: 'legendFontSize', label: 'Legend font size (px)',            type: 'number',  default: 13, min: 8, max: 24 },
+    ]},
+    { name: 'Colors', open: false, fields: [
+      { key: 'titleColor',     label: 'Title color',                      type: 'color',   default: '#DEDEDE' },
+      { key: 'valueColor',     label: 'Value color',                      type: 'color',   default: '#FFFFFF' },
+      { key: 'pctColor',       label: 'Percentage color',                 type: 'color',   default: '#A0A0A0' },
+      { key: 'legendColor',    label: 'Legend label color',               type: 'color',   default: '#CFCFCF' },
+      { key: 'legendValueColor', label: 'Legend value color',             type: 'color',   default: '#FFFFFF' },
+      { key: 'trackColor',     label: 'Bar track color (also the shading target)', type: 'color', default: '#2A2A2A' },
+      { key: 'bgColor',        label: 'Background',                       type: 'color',   default: '#1C1C1C' },
+      { key: 'bgTransparent',  label: 'Transparent background',           type: 'boolean', default: false },
+      { key: 'borderShow',     label: 'Show border',                      type: 'boolean', default: true },
+      { key: 'borderColor',    label: 'Border color',                     type: 'color',   default: '#2E2E2E' },
+    ]},
+  ],
+  mstrVars: [],
+  generateCode(c) {
+    function list(s) { return String(s || '').split(';').map(function(x) { return x.trim(); }).filter(function(x) { return x.length > 0; }); }
+    return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style id="style-INSTANCE">
+/* ═══════════════════════════════════════════════════════════════
+   SEGMENTED BAR CARD — MicroStrategy HTML Container
+   Styles are scoped via INSTANCE placeholder (replaced at runtime).
+   ═══════════════════════════════════════════════════════════════ */
+.sbc-card-INSTANCE { position:absolute; top:5px; left:5px; right:5px; bottom:5px; box-sizing:border-box; border-radius:8px; padding:16px 22px; display:flex; flex-direction:column; justify-content:center; justify-content:safe center; overflow:hidden; font-family:Tahoma, Arial, sans-serif; color:#DEDEDE; }
+.sbc-head-INSTANCE { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 14px; min-width:0; }
+.sbc-name-INSTANCE { display:flex; align-items:center; gap:10px; min-width:0; }
+.sbc-sq-INSTANCE { width:11px; height:11px; border-radius:2px; flex-shrink:0; }
+.sbc-title-INSTANCE { font-weight:bold; letter-spacing:3px; text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.sbc-kpi-INSTANCE { display:flex; align-items:baseline; gap:10px; white-space:nowrap; flex-shrink:0; }
+.sbc-val-INSTANCE { font-weight:bold; line-height:1; }
+.sbc-bar-INSTANCE { display:flex; overflow:hidden; margin-top:16px; flex-shrink:0; }
+.sbc-seg-INSTANCE { height:100%; flex-shrink:0; transition:width 0.4s ease; }
+.sbc-legend-INSTANCE { display:grid; gap:4px 12px; margin-top:10px; }
+.sbc-li-INSTANCE { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.sbc-lv-INSTANCE { font-weight:bold; margin-left:6px; }
+</style>
+</head>
+<body>
+<!-- Data: read from the grid named in CONFIG.gridName (no MSTR fields needed). Outside MSTR (configurator preview)
+     a built-in sample grid is used instead. -->
+<div id="sbc-root-INSTANCE"></div>
+<script>
+(function() {
+/* ═══════════════════════════════════════════════════════════════
+   CONFIGURATION — edit values below
+   ═══════════════════════════════════════════════════════════════ */
+var CONFIG = {
+  /* [INPUT][DATA] grid source */
+  gridName:       ${JSON.stringify(c.gridName)},     // grid title (aria-label)
+  groupColumn:    ${JSON.stringify(c.groupColumn)},  // filter column (header name), '' = first attribute column
+  groupValue:     ${JSON.stringify(c.groupValue)},   // keep rows with this value in the filter column, '' = whole grid
+  bucketColumn:   ${JSON.stringify(c.bucketColumn)}, // segment column (header name), '' = last attribute column
+  metricColumn:   ${JSON.stringify(c.metricColumn)}, // metric column (header name), '' = first metric
+  totalLabel:     ${JSON.stringify(c.totalLabel)},   // text that marks the Total row (top or bottom)
+  gridHide:       ${c.gridHide},                     // hide the grid visually (it stays rendered as data source)
+  buckets:        ${JSON.stringify(list(c.buckets))},  // segment order + shown text ([] = grid order)
+  segmentColors:  ${JSON.stringify(list(c.segmentColors))},  // [] = shades of mainColor
+  shadeStep:      ${c.shadeStep},
+  showZero:       ${c.showZero},
+  legendShow:     ${c.legendShow},
+  title:          ${JSON.stringify(c.title)},        // '' = the filter value
+  squareShow:     ${c.squareShow},
+  mainColor:      ${JSON.stringify(c.mainColor)},
+  valueDecimals:  ${c.valueDecimals},
+  pctBase:        ${JSON.stringify(c.pctBase)},      // 'total' = grid Total row | 'sum' = sum of all rows | 'none'
+  pctDecimals:    ${c.pctDecimals},
+  pctSuffix:      ${JSON.stringify(c.pctSuffix)},
+  titleFontSize:  ${c.titleFontSize},
+  valueFontSize:  ${c.valueFontSize},
+  pctFontSize:    ${c.pctFontSize},
+  barHeight:      ${c.barHeight},
+  barRadius:      ${c.barRadius},
+  legendFontSize: ${c.legendFontSize},
+  titleColor:     ${JSON.stringify(c.titleColor)},
+  valueColor:     ${JSON.stringify(c.valueColor)},
+  pctColor:       ${JSON.stringify(c.pctColor)},
+  legendColor:    ${JSON.stringify(c.legendColor)},
+  legendValueColor: ${JSON.stringify(c.legendValueColor)},
+  trackColor:     ${JSON.stringify(c.trackColor)},
+  bgColor:        ${c.bgTransparent ? "'transparent'" : JSON.stringify(c.bgColor)},
+  borderShow:     ${c.borderShow},
+  borderColor:    ${JSON.stringify(c.borderColor)},
+};
+/* ═══════════════════════════════════════════════════════════════ */
+var uid = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+var styleEl = document.getElementById('style-INSTANCE');
+if (styleEl) { styleEl.id = 'style-' + uid; styleEl.textContent = styleEl.textContent.split('INSTANCE').join(uid); }
+var rootEl = document.getElementById('sbc-root-INSTANCE');
+if (rootEl) rootEl.id = 'sbc-root-' + uid;
+
+/* ── Data ─────────────────────────────────────────────────────── */
+function parseNum(s) {
+  s = String(s || '').split(' ').join('').split(String.fromCharCode(160)).join('').split('%').join('');
+  if (/^[-+]?[0-9]{1,3}(,[0-9]{3})+([.][0-9]+)?$/.test(s)) s = s.split(',').join('');
+  else s = s.replace(',', '.');
+  return /^[-+]?([0-9]+([.][0-9]*)?|[.][0-9]+)$/.test(s) ? parseFloat(s) : NaN;
+}
+/* compare texts ignoring case, dash type (- – —) and spaces around dashes */
+function norm(s) { return String(s || '').toLowerCase().replace(/[\\u2010-\\u2015\\u2212]/g, '-').replace(/\\s+/g, ' ').replace(/ ?- ?/g, '-').trim(); }
+function fmt(x) { return isNaN(x) ? '\\u2014' : x.toLocaleString('en-US', { minimumFractionDigits: CONFIG.valueDecimals, maximumFractionDigits: CONFIG.valueDecimals }); }
+${GRID_JS}
+/* sample grid for the configurator preview (outside MSTR) — same shape as mstrGridRead() returns */
+function previewGrid() {
+  var d = [['Disney+', 'Day 0', 10], ['Disney+', 'Days 5+', 4], ['HBO', 'Day 0', 8], ['HBO', 'Days 5+', 4],
+           ['Netflix', 'Day 0', 7], ['Netflix', 'Days 1-4', 2], ['Netflix', 'Days 5+', 2], [CONFIG.totalLabel, CONFIG.totalLabel, 32]];
+  return { cols: [CONFIG.metricColumn || 'Customers'], attrCols: [CONFIG.groupColumn || 'Group', CONFIG.bucketColumn || 'Bucket'],
+           rows: d.map(function(r) { return { label: r[1], attrs: [r[0], r[1]], vals: [String(r[2])] }; }), warn: '' };
+}
+function readData() {
+  var g = window.mstrmojo ? mstrGridRead(CONFIG.gridName, true, CONFIG.gridHide) : previewGrid();
+  if (!g) return { buckets: [], value: NaN, base: NaN, warn: 'Grid "' + CONFIG.gridName + '" not found on this page \\u2014 check its title' };
+  var warns = g.warn ? [g.warn] : [], ac = g.attrCols || [], k;
+  function attrIdx(name, dflt) {
+    if (!name) return dflt;
+    for (k = 0; k < ac.length; k++) if (norm(ac[k]) === norm(name)) return k;
+    warns.push('Column "' + name + '" not in grid'); return -1;
+  }
+  var gi = attrIdx(CONFIG.groupColumn, 0), bi = attrIdx(CONFIG.bucketColumn, ac.length - 1);
+  var mi = CONFIG.metricColumn ? mstrGridCol(g.cols, CONFIG.metricColumn) : 0;
+  if (mi < 0) { warns.push('Metric "' + CONFIG.metricColumn + '" not in grid'); mi = 0; }
+  if (!ac.length) warns.push('Grid has no attribute columns');
+  var TOT = norm(CONFIG.totalLabel), grand = NaN, sumAll = 0, sums = {}, names = [], matched = 0;
+  g.rows.forEach(function(r) {
+    var n = parseNum(r.vals[mi]), at = r.attrs || [];
+    var isTot = TOT && at.some(function(a) { return norm(a) === TOT; });
+    if (isTot) { if (norm(at[0]) === TOT || isNaN(grand)) grand = n; return; }  /* grand total wins over subtotals */
+    if (!isNaN(n)) sumAll += n;
+    if (CONFIG.groupValue && (gi < 0 || norm(at[gi]) !== norm(CONFIG.groupValue))) return;
+    matched++;
+    var b = bi < 0 ? '' : (at[bi] || ''), key = norm(b);
+    if (!(key in sums)) { sums[key] = 0; names.push(b); }
+    if (!isNaN(n)) sums[key] += n;
+  });
+  if (CONFIG.groupValue && !matched) warns.push('No rows with "' + CONFIG.groupValue + '" in the grid');
+  /* segments: configured order first (missing = 0), then any other bucket found in the grid */
+  var buckets = [], used = {};
+  CONFIG.buckets.forEach(function(name) { var key = norm(name); used[key] = 1; buckets.push({ label: name, num: sums[key] || 0 }); });
+  names.forEach(function(name) { var key = norm(name); if (used[key]) return; if (CONFIG.buckets.length) warns.push('Segment "' + name + '" not in the list \\u2014 added at the end'); buckets.push({ label: name || '(empty)', num: sums[key] }); });
+  var value = 0; buckets.forEach(function(b) { value += b.num; });
+  var base = NaN;
+  if (CONFIG.pctBase === 'total') { base = grand; if (isNaN(base)) { base = sumAll; warns.push('No "' + CONFIG.totalLabel + '" row in the grid \\u2014 percentage of the sum of all rows'); } }
+  else if (CONFIG.pctBase === 'sum') base = sumAll;
+  return { buckets: buckets, value: value, base: base, warn: warns.join('; ') };
+}
+
+function mount(data) {
+/* ── DOM ──────────────────────────────────────────────────────── */
+function hexRgb(hex) { var h = String(hex).replace('#', ''); if (h.length === 3) h = h[0]+h[0]+h[1]+h[1]+h[2]+h[2]; return [parseInt(h.slice(0,2),16), parseInt(h.slice(2,4),16), parseInt(h.slice(4,6),16)]; }
+function mix(a, b, t) { var x = hexRgb(a), y = hexRgb(b); if (isNaN(x[0]) || isNaN(y[0])) return a; return 'rgb(' + x.map(function(v, i) { return Math.round(v * (1 - t) + y[i] * t); }).join(',') + ')'; }
+function segColor(i) { return CONFIG.segmentColors[i] || mix(CONFIG.mainColor, CONFIG.trackColor, Math.min(0.85, i * CONFIG.shadeStep)); }
+function div(cls, parent, tag) { var e = document.createElement(tag || 'div'); e.className = cls + '-' + uid; if (parent) parent.appendChild(e); return e; }
+
+var card = div('sbc-card');
+card.style.background = CONFIG.bgColor;
+card.style.border = CONFIG.borderShow ? '1px solid ' + CONFIG.borderColor : 'none';
+${c.helpId ? `card.setAttribute('data-help-id', ${JSON.stringify(c.helpId)});` : ''}
+
+var head = div('sbc-head', card), name = div('sbc-name', head);
+if (CONFIG.squareShow) { var sq = div('sbc-sq', name); sq.style.background = CONFIG.mainColor; }
+var title = div('sbc-title', name, 'span');
+title.textContent = CONFIG.title || CONFIG.groupValue || 'Total';
+title.style.fontSize = CONFIG.titleFontSize + 'px'; title.style.color = CONFIG.titleColor;
+
+var kpi = div('sbc-kpi', head);
+var val = div('sbc-val', kpi, 'span'); val.textContent = fmt(data.value);
+val.style.fontSize = CONFIG.valueFontSize + 'px'; val.style.color = CONFIG.valueColor;
+if (CONFIG.pctBase !== 'none' && data.base > 0) {
+  var pct = div('sbc-pct', kpi, 'span');
+  pct.textContent = (data.value / data.base * 100).toFixed(CONFIG.pctDecimals) + '%' + (CONFIG.pctSuffix ? ' ' + CONFIG.pctSuffix : '');
+  pct.style.fontSize = CONFIG.pctFontSize + 'px'; pct.style.color = CONFIG.pctColor;
+}
+
+var bar = div('sbc-bar', card);
+bar.style.height = CONFIG.barHeight + 'px'; bar.style.borderRadius = CONFIG.barRadius + 'px'; bar.style.background = CONFIG.trackColor;
+data.buckets.forEach(function(b, i) {
+  if (!(b.num > 0) || !(data.value > 0)) return;
+  var seg = div('sbc-seg', bar), share = b.num / data.value;
+  seg.style.width = (share * 100) + '%'; seg.style.background = segColor(i);
+  seg.title = b.label + ': ' + fmt(b.num) + ' (' + (share * 100).toFixed(CONFIG.pctDecimals) + '%)';
+});
+
+if (CONFIG.legendShow) {
+  var shown = data.buckets.filter(function(b) { return CONFIG.showZero || b.num > 0; });
+  var legend = div('sbc-legend', card);
+  legend.style.gridTemplateColumns = 'repeat(' + Math.max(1, shown.length) + ', minmax(0, 1fr))';
+  legend.style.fontSize = CONFIG.legendFontSize + 'px';
+  shown.forEach(function(b) {
+    var li = div('sbc-li', legend); li.style.color = CONFIG.legendColor;
+    li.appendChild(document.createTextNode(b.label));
+    var lv = div('sbc-lv', li, 'span'); lv.textContent = fmt(b.num); lv.style.color = CONFIG.legendValueColor;
+  });
+}
+if (data.warn) {
+  var warnEl = document.createElement('div'); warnEl.textContent = '\\u26A0'; warnEl.title = data.warn;
+  warnEl.style.cssText = 'position:absolute;top:4px;right:6px;font-size:12px;line-height:1;color:#E5A04B;cursor:help;opacity:0.85;';
+  card.appendChild(warnEl);
+  if (window.console) console.warn('[Segmented Bar Card] ' + data.warn);
+}
+rootEl.appendChild(card);
+return function() { if (card.parentNode) card.parentNode.removeChild(card); };
+}  // end mount()
+
+/* ── Load data, re-load when the source grid re-renders (page selector / filter change) ── */
+var destroy = null, lastSig = null;
+function load() {
+  var data = readData(), sig = JSON.stringify(data);
+  if (sig === lastSig) return;
+  lastSig = sig;
+  if (destroy) destroy();
+  destroy = mount(data);
+}
+load();
+if (window.mstrmojo) mstrGridWatch(load, 'sbc-card-' + uid);
 })();
 <\/script>
 </body>

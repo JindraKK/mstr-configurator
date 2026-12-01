@@ -180,7 +180,9 @@ function mstrGridModel(box) {
   for (var id in all) { var w = all[id]; if (w && w.gridData && w.domNode && box.contains(w.domNode)) { mstrGridW = w; return w.gridData; } }
   return null;
 }
-/* returns { cols: [metric column headers], rows: [{ label, vals: [] }], warn } — or null when the grid is not on the page */
+/* returns { cols: [metric column headers], attrCols: [attribute column headers], rows: [{ label, attrs: [], vals: [] }], warn }
+   — or null when the grid is not on the page. attrs = one value per attribute column; merged (row-spanned) cells
+   are carried down from the row above, a col-spanned cell (e.g. "Total") fills every column it covers. */
 function mstrGridRead(name, emptyZero, hide) {
   var box = mstrGridFind(name), k, r;
   if (!box) return null;
@@ -202,15 +204,20 @@ function mstrGridRead(name, emptyZero, hide) {
     }
     if (!isFinite(M) || M < 1) M = 1;
   }
-  var hdr = tbl.rows[0].cells, cols = [], rows = [];
+  var hdr = tbl.rows[0].cells, cols = [], attrCols = [], rows = [], prev = [], s;
   for (k = 0; k < M; k++) { var hc = hdr[hdr.length - M + k]; cols.push(hc ? txt(hc) : (gd && gd.gsi.mx[k] ? gd.gsi.mx[k].n : '')); }
+  for (k = 0; k < hdr.length - M; k++) for (s = 0; s < (hdr[k].colSpan || 1); s++) attrCols.push(txt(hdr[k]));
   for (r = 1; r < tbl.rows.length; r++) {
     var cells = tbl.rows[r].cells, vals = [];
     if (cells.length < M) continue;
     for (k = 0; k < M; k++) { var v = txt(cells[cells.length - M + k]); vals.push(v === '' && emptyZero ? '0' : v); }
-    rows.push({ label: cells.length > M ? txt(cells[cells.length - M - 1]) : '', vals: vals });
+    /* attribute cells fill the attribute columns from the right; missing leading ones = merged cells from above */
+    var attrs = prev.slice(), pos = attrCols.length - 1;
+    for (k = cells.length - M - 1; k >= 0 && pos >= 0; k--) for (s = 0; s < (cells[k].colSpan || 1) && pos >= 0; s++) attrs[pos--] = txt(cells[k]);
+    prev = attrs;
+    rows.push({ label: cells.length > M ? txt(cells[cells.length - M - 1]) : '', attrs: attrs, vals: vals });
   }
-  return { cols: cols, rows: rows, warn: '' };
+  return { cols: cols, attrCols: attrCols, rows: rows, warn: '' };
 }
 /* column index by header name (case-insensitive), -1 = not in the grid */
 function mstrGridCol(cols, name) {
