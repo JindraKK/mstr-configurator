@@ -2,6 +2,79 @@
    MSTR HTML Configurator — element definitions
    ══════════════════════════════════════════════════════════════ */
 
+/* Shared MSTR grid reader — injected into elements that can read a grid visualization on the page
+   (Multi-Series Trend Chart, KPI Breakdown). Inside a template literal: escape backslashes twice. */
+var GRID_JS = `/* ── MSTR grid reader ─────────────────────────────────────────────
+   Finds a grid visualization by its title (aria-label) and reads it from the DOM.
+   MSTR cell classes r-cN are FORMAT indexes (each metric format gets its own N), so the
+   structure is used instead: metric count from the grid model (gsi.mx), then in each row
+   the last M cells = metric values and the cell before them = last attribute (label). */
+function mstrGridFind(name) {
+  var boxes = document.querySelectorAll('.mstrmojo-VIBox[aria-label]'), k;
+  for (k = 0; k < boxes.length; k++) if (boxes[k].getAttribute('aria-label') === name) return boxes[k];
+  for (k = 0; k < boxes.length; k++) if (boxes[k].getAttribute('aria-label').indexOf(name) === 0) return boxes[k];
+  return null;
+}
+var mstrGridW = null;
+function mstrGridModel(box) {
+  var all = window.mstrmojo && window.mstrmojo.all;
+  if (mstrGridW && mstrGridW.gridData && mstrGridW.domNode && box.contains(mstrGridW.domNode)) return mstrGridW.gridData;
+  mstrGridW = null;
+  if (!all) return null;
+  for (var id in all) { var w = all[id]; if (w && w.gridData && w.domNode && box.contains(w.domNode)) { mstrGridW = w; return w.gridData; } }
+  return null;
+}
+/* returns { cols: [metric column headers], rows: [{ label, vals: [] }], warn } — or null when the grid is not on the page */
+function mstrGridRead(name, emptyZero, hide) {
+  var box = mstrGridFind(name), k, r;
+  if (!box) return null;
+  if (hide && box.style.visibility !== 'hidden') box.style.visibility = 'hidden';
+  /* the data table: has grid cells and no nested table (MSTR also keeps an outer layout table and a header clone) */
+  var tables = box.querySelectorAll('table'), tbl = null;
+  for (k = 0; k < tables.length && !tbl; k++) if (tables[k].querySelector('td.xtab-td') && !tables[k].querySelector('table')) tbl = tables[k];
+  if (!tbl || tbl.rows.length < 2) return { cols: [], rows: [], warn: 'Grid "' + name + '" has no rows' };
+  function txt(cell) { return cell.textContent.replace(/\\s+/g, ' ').trim(); }
+  var gd = null; try { gd = mstrGridModel(box); } catch (e) {}
+  var M = gd && gd.gsi && gd.gsi.mx ? gd.gsi.mx.length : 0;
+  if (!M) {  /* no model → metric count = trailing numeric/empty columns */
+    var NUMERIC = /^[-(]?[0-9.,\\s\\u00a0%]*[)]?$/;
+    M = Infinity;
+    for (r = 1; r < tbl.rows.length; r++) {
+      var cs = tbl.rows[r].cells, tr = 0;
+      while (tr < cs.length && NUMERIC.test(txt(cs[cs.length - 1 - tr]))) tr++;
+      M = Math.min(M, tr);
+    }
+    if (!isFinite(M) || M < 1) M = 1;
+  }
+  var hdr = tbl.rows[0].cells, cols = [], rows = [];
+  for (k = 0; k < M; k++) { var hc = hdr[hdr.length - M + k]; cols.push(hc ? txt(hc) : (gd && gd.gsi.mx[k] ? gd.gsi.mx[k].n : '')); }
+  for (r = 1; r < tbl.rows.length; r++) {
+    var cells = tbl.rows[r].cells, vals = [];
+    if (cells.length < M) continue;
+    for (k = 0; k < M; k++) { var v = txt(cells[cells.length - M + k]); vals.push(v === '' && emptyZero ? '0' : v); }
+    rows.push({ label: cells.length > M ? txt(cells[cells.length - M - 1]) : '', vals: vals });
+  }
+  return { cols: cols, rows: rows, warn: '' };
+}
+/* column index by header name (case-insensitive), -1 = not in the grid */
+function mstrGridCol(cols, name) {
+  var n = String(name).trim().toLowerCase();
+  for (var k = 0; k < cols.length; k++) if (cols[k].toLowerCase() === n) return k;
+  return -1;
+}
+/* calls fn (debounced) whenever a grid on the page re-renders — e.g. after a page selector change */
+function mstrGridWatch(fn, ownClass) {
+  if (!window.MutationObserver) return;
+  var timer = 0;
+  new MutationObserver(function(muts) {
+    for (var q = 0; q < muts.length; q++) {
+      var tg = muts[q].target; if (tg.nodeType !== 1) tg = tg.parentNode;
+      if (!tg || !tg.closest || tg.closest('.' + ownClass) || !tg.closest('.mstrmojo-VIBox')) continue;
+      clearTimeout(timer); timer = setTimeout(fn, 250); return;
+    }
+  }).observe(document.body, { childList: true, subtree: true, characterData: true });
+}`;
+
 var ELEMENTS = [
 
 // ══════════════════════════════════════════════════════════════
@@ -3329,7 +3402,7 @@ fit();
   id: 'kpi-breakdown',
   name: 'KPI Breakdown',
   hasPreview: true,
-  description: 'Headline total with up to five sub-rows (label, value, share of the total as a bar). Percentages are calculated automatically.',
+  description: 'Headline total with up to five sub-rows (label, value, share of the total as a bar). Percentages are calculated automatically. Data from MSTR metric fields or from a grid on the page (page selectors work).',
   effectDescription: 'One big headline value (the total) with a colored dot and title, then a divider and up to five rows. Each row shows a label, its value and its share of the total (value ÷ total) as a percentage and a horizontal bar. Percentages can also be calculated from the sum of the rows instead. Row labels can be plain text or MSTR fields. A row whose MSTR metric is left empty is hidden.',
   groups: [
     { name: 'Basic', open: true, fields: [
@@ -3340,20 +3413,32 @@ fit();
       { key: 'valueDecimals',  label: 'Value decimal places',         type: 'number',  default: 0, min: 0, max: 4 },
       { key: 'helpId',         label: 'Help Overlay ID (leave empty to skip)', type: 'text', default: '' },
     ]},
+    { name: 'Data source', open: true, fields: [
+      { key: 'dataSource',     label: 'Read data from',               type: 'select',  default: 'fields', options: [{v:'fields',l:'MSTR metric fields (spans below)'},{v:'grid',l:'Grid visualization on the page'}] },
+      { key: 'gridName',       label: 'Grid: title (aria-label)',     type: 'text',    default: 'DS Customers KPI' },
+      { key: 'gridRow',        label: 'Grid: which row',              type: 'select',  default: 'last', options: [{v:'last',l:'Last row (one-row grid, or Total at the bottom)'},{v:'first',l:'First row (Total at the top)'}] },
+      { key: 'totalColumn',    label: 'Grid: headline total column (header name)', type: 'text', default: 'Customers' },
+      { key: 'gridHide',       label: 'Grid: hide it (stays on the page as data source)', type: 'boolean', default: false },
+    ]},
     { name: 'Rows', open: true, fields: [
-      { key: 'row1Label',      label: 'Row 1 label (text or MSTR field)', type: 'text',  default: 'With option' },
+      { key: 'row1Label',      label: 'Row 1 label (text or MSTR field; grid: empty = column name)', type: 'text',  default: 'With option' },
+      { key: 'row1Column',     label: 'Row 1 grid column (header name; empty = hidden)', type: 'text', default: 'Customers Option' },
       { key: 'row1Color',      label: 'Row 1 bar color',              type: 'color',   default: '#24DBC9' },
       { key: 'row1Muted',      label: 'Row 1 muted (gray label)',     type: 'boolean', default: false },
-      { key: 'row2Label',      label: 'Row 2 label (text or MSTR field)', type: 'text',  default: 'Option at Day 0' },
+      { key: 'row2Label',      label: 'Row 2 label (text or MSTR field; grid: empty = column name)', type: 'text',  default: 'Option at Day 0' },
+      { key: 'row2Column',     label: 'Row 2 grid column (header name; empty = hidden)', type: 'text', default: 'Customers Option Day 0' },
       { key: 'row2Color',      label: 'Row 2 bar color',              type: 'color',   default: '#1E9C90' },
       { key: 'row2Muted',      label: 'Row 2 muted (gray label)',     type: 'boolean', default: false },
-      { key: 'row3Label',      label: 'Row 3 label (text or MSTR field)', type: 'text',  default: 'No option' },
+      { key: 'row3Label',      label: 'Row 3 label (text or MSTR field; grid: empty = column name)', type: 'text',  default: 'No option' },
+      { key: 'row3Column',     label: 'Row 3 grid column (header name; empty = hidden)', type: 'text', default: 'Customers Option None' },
       { key: 'row3Color',      label: 'Row 3 bar color',              type: 'color',   default: '#5A5F6B' },
       { key: 'row3Muted',      label: 'Row 3 muted (gray label)',     type: 'boolean', default: true },
-      { key: 'row4Label',      label: 'Row 4 label (text or MSTR field)', type: 'text',  default: '' },
+      { key: 'row4Label',      label: 'Row 4 label (text or MSTR field; grid: empty = column name)', type: 'text',  default: '' },
+      { key: 'row4Column',     label: 'Row 4 grid column (header name; empty = hidden)', type: 'text', default: '' },
       { key: 'row4Color',      label: 'Row 4 bar color',              type: 'color',   default: '#3FA9D0' },
       { key: 'row4Muted',      label: 'Row 4 muted (gray label)',     type: 'boolean', default: false },
-      { key: 'row5Label',      label: 'Row 5 label (text or MSTR field)', type: 'text',  default: '' },
+      { key: 'row5Label',      label: 'Row 5 label (text or MSTR field; grid: empty = column name)', type: 'text',  default: '' },
+      { key: 'row5Column',     label: 'Row 5 grid column (header name; empty = hidden)', type: 'text', default: '' },
       { key: 'row5Color',      label: 'Row 5 bar color',              type: 'color',   default: '#9A8FC4' },
       { key: 'row5Muted',      label: 'Row 5 muted (gray label)',     type: 'boolean', default: false },
     ]},
@@ -3403,7 +3488,7 @@ fit();
       return `<span id="mstr-data-l${i}-INSTANCE" style="display:none">${esc(c['row' + i + 'Label'])}</span>`;
     }).join('\n');
     var rowStyles = [1, 2, 3, 4, 5].map(function(i) {
-      return `  { color: ${JSON.stringify(c['row' + i + 'Color'])}, muted: ${c['row' + i + 'Muted']} }`;
+      return `  { column: ${JSON.stringify(c['row' + i + 'Column'])}, color: ${JSON.stringify(c['row' + i + 'Color'])}, muted: ${c['row' + i + 'Muted']} }`;
     }).join(',\n');
     return `<!DOCTYPE html>
 <html lang="en">
@@ -3431,6 +3516,8 @@ fit();
 </style>
 </head>
 <body>
+<!-- Data source "grid": values come from the grid named in CONFIG.gridName (columns picked by header name, see CONFIG.rows);
+     the metric spans below are then used only outside MSTR (configurator preview). Row labels still apply. -->
 <!-- [INPUT][DATA] Metric — headline total, e.g. "56" -->
 <span id="mstr-data-t-INSTANCE" style="display:none">${field(v.totalData)}</span>
 <!-- [INPUT][DATA] Metrics — row values, e.g. "33" (empty = row hidden) -->
@@ -3444,6 +3531,11 @@ ${labelSpans}
    CONFIGURATION — edit values below
    ═══════════════════════════════════════════════════════════════ */
 var CONFIG = {
+  dataSource:     ${JSON.stringify(c.dataSource)},  // 'fields' = metric spans | 'grid' = read a grid visualization on the page
+  gridName:       ${JSON.stringify(c.gridName)},    // grid title (aria-label)
+  gridRow:        ${JSON.stringify(c.gridRow)},     // 'last' | 'first' — which grid row holds the values
+  totalColumn:    ${JSON.stringify(c.totalColumn)}, // grid column (header name) for the headline total
+  gridHide:       ${c.gridHide},                   // hide the grid visually (it stays rendered as data source)
   title:          ${JSON.stringify(c.title)},
   dotShow:        ${c.dotShow},
   dotColor:       ${JSON.stringify(c.dotColor)},
@@ -3469,7 +3561,7 @@ var CONFIG = {
   bgColor:        ${c.bgTransparent ? "'transparent'" : JSON.stringify(c.bgColor)},
   borderShow:     ${c.borderShow},
   borderColor:    ${JSON.stringify(c.borderColor)},
-  rows: [   // bar color + muted (gray label) per row
+  rows: [   // grid column (header name, grid mode) + bar color + muted (gray label) per row
 ${rowStyles}
   ],
 };
@@ -3498,12 +3590,27 @@ function fmtCompact(x) {
 }
 function fmt(raw, num) { return isNaN(num) ? (raw || '\\u2014') : CONFIG.valueFormat === 'compact' ? fmtCompact(num) : fmtFull(num); }
 
-var rawTotal = grab('t'), total = parseNum(rawTotal);
+/* metric spans — read once (they also serve as preview data in grid mode) */
+var FIELDS = { total: grab('t'), rows: [1, 2, 3, 4, 5].map(function(i) { return { raw: grab('r' + i), label: grab('l' + i) }; }), warn: '' };
+${GRID_JS}
+function readData() {
+  if (CONFIG.dataSource !== 'grid') return FIELDS;
+  var g = mstrGridRead(CONFIG.gridName, true, CONFIG.gridHide);
+  if (!g) return window.mstrmojo ? { total: '', rows: [], warn: 'Grid "' + CONFIG.gridName + '" not found on this page \\u2014 check its title' } : FIELDS;
+  var row = g.rows.length ? g.rows[CONFIG.gridRow === 'first' ? 0 : g.rows.length - 1] : null, missing = [];
+  function val(col) { var k = mstrGridCol(g.cols, col); if (k < 0) missing.push(col); return k < 0 || !row ? '' : row.vals[k]; }
+  var total = CONFIG.totalColumn ? val(CONFIG.totalColumn) : '';
+  var rws = CONFIG.rows.map(function(rs, i) { return rs.column ? { raw: val(rs.column), label: FIELDS.rows[i].label || rs.column } : { raw: '', label: '' }; });
+  var warn = g.warn || (missing.length ? 'Not in grid "' + CONFIG.gridName + '": ' + missing.join(', ') : g.rows.length > 1 ? 'Grid has ' + g.rows.length + ' rows \\u2014 using the ' + CONFIG.gridRow + ' one' : '');
+  return { total: total, rows: rws, warn: warn };
+}
+
+function mount(data) {
+var rawTotal = data.total, total = parseNum(rawTotal);
 var rows = [];
-[1, 2, 3, 4, 5].forEach(function(i) {
-  var raw = grab('r' + i), label = grab('l' + i);
-  if (!raw) return;
-  rows.push({ label: label, raw: raw, num: parseNum(raw), style: CONFIG.rows[i - 1] });
+data.rows.forEach(function(d, i) {
+  if (!d.raw) return;
+  rows.push({ label: d.label, raw: d.raw, num: parseNum(d.raw), style: CONFIG.rows[i] });
 });
 var base = total;
 if (CONFIG.pctBase === 'sum') { base = 0; rows.forEach(function(r) { if (!isNaN(r.num)) base += r.num; }); }
@@ -3549,6 +3656,12 @@ if (rows.length) {
     fill.style.width = (isNaN(r.share) ? 0 : Math.max(0, Math.min(1, r.share)) * 100) + '%';
   });
 }
+if (data.warn) {
+  var warnEl = document.createElement('div'); warnEl.textContent = '\u26A0'; warnEl.title = data.warn;
+  warnEl.style.cssText = 'position:absolute;top:6px;right:8px;font-size:12px;line-height:1;color:#E5A04B;cursor:help;opacity:0.85;';
+  card.appendChild(warnEl);
+  if (window.console) console.warn('[KPI Breakdown] ' + data.warn);
+}
 rootEl.appendChild(card);
 
 /* ── Fit value to width ───────────────────────────────────────── */
@@ -3558,9 +3671,24 @@ function fit() {
   var avail = card.clientWidth - 40;
   while (size > 14 && valueEl.scrollWidth > avail) { size -= 1; valueEl.style.fontSize = size + 'px'; }
 }
-if (window.ResizeObserver) new ResizeObserver(function() { requestAnimationFrame(fit); }).observe(card);
+var ro = null;
+if (window.ResizeObserver) { ro = new ResizeObserver(function() { requestAnimationFrame(fit); }); ro.observe(card); }
 else window.addEventListener('resize', fit);
 fit();
+return function() { if (ro) ro.disconnect(); if (card.parentNode) card.parentNode.removeChild(card); };
+}  // end mount()
+
+/* ── Load data, re-load when the source grid re-renders (page selector / filter change) ── */
+var destroy = null, lastSig = null;
+function load() {
+  var data = readData(), sig = JSON.stringify(data);
+  if (sig === lastSig) return;
+  lastSig = sig;
+  if (destroy) destroy();
+  destroy = mount(data);
+}
+load();
+if (CONFIG.dataSource === 'grid') mstrGridWatch(load, 'kpb-card-' + uid);
 })();
 <\/script>
 </body>
@@ -3590,7 +3718,6 @@ fit();
     { name: 'Data source', open: true, fields: [
       { key: 'dataSource',      label: 'Read data from',             type: 'select',  default: 'concat', options: [{v:'concat',l:'MSTR concat metrics (spans below)'},{v:'grid',l:'Grid visualization on the page'}] },
       { key: 'gridName',        label: 'Grid: title (aria-label)',   type: 'text',    default: 'Visualization 1' },
-      { key: 'gridSeriesNames', label: 'Grid: series names from metric column headers', type: 'boolean', default: true },
       { key: 'gridEmptyZero',   label: 'Grid: empty cells count as 0 (off = gap in the line)', type: 'boolean', default: true },
       { key: 'gridHide',        label: 'Grid: hide it (stays on the page as data source)', type: 'boolean', default: false },
     ]},
@@ -3612,16 +3739,21 @@ fit();
       { key: 'lastPulse',       label: 'Pulsing halo on last point', type: 'boolean', default: true },
     ]},
     { name: 'Series', open: true, fields: [
-      { key: 's1Name',           label: 'Series 1 — name (drives header value)', type: 'text', default: 'Customer count' },
+      { key: 's1Show',           label: 'Series 1 — show (first shown series drives the header value)', type: 'boolean', default: true },
+      { key: 's1Column',         label: 'Series 1 — grid column (header name; empty = 1st metric column)', type: 'text', default: 'Customers' },
+      { key: 's1Name',           label: 'Series 1 — display name (empty = column name)', type: 'text', default: '' },
       { key: 'lineColor',        label: 'Series 1 — color',                   type: 'color',   default: '#2EC4B6' },
-      { key: 's2Show',           label: 'Series 2 — show (grid: every metric column is shown)', type: 'boolean', default: true },
-      { key: 's2Name',           label: 'Series 2 — name',                    type: 'text',    default: 'With option' },
+      { key: 's2Show',           label: 'Series 2 — show',                    type: 'boolean', default: true },
+      { key: 's2Column',         label: 'Series 2 — grid column (empty = 2nd metric column)', type: 'text', default: 'Customers Option' },
+      { key: 's2Name',           label: 'Series 2 — display name (empty = column name)', type: 'text', default: 'With option' },
       { key: 's2Color',          label: 'Series 2 — color',                   type: 'color',   default: '#E0157A' },
-      { key: 's3Show',           label: 'Series 3 — show (grid: every metric column is shown)', type: 'boolean', default: false },
-      { key: 's3Name',           label: 'Series 3 — name',                    type: 'text',    default: 'Series 3' },
+      { key: 's3Show',           label: 'Series 3 — show',                    type: 'boolean', default: false },
+      { key: 's3Column',         label: 'Series 3 — grid column (empty = 3rd metric column)', type: 'text', default: 'Customers Option Day 0' },
+      { key: 's3Name',           label: 'Series 3 — display name (empty = column name)', type: 'text', default: '' },
       { key: 's3Color',          label: 'Series 3 — color',                   type: 'color',   default: '#8B7CF6' },
-      { key: 's4Show',           label: 'Series 4 — show (grid: every metric column is shown)', type: 'boolean', default: false },
-      { key: 's4Name',           label: 'Series 4 — name',                    type: 'text',    default: 'Series 4' },
+      { key: 's4Show',           label: 'Series 4 — show',                    type: 'boolean', default: false },
+      { key: 's4Column',         label: 'Series 4 — grid column (empty = 4th metric column)', type: 'text', default: 'Customers Option None' },
+      { key: 's4Name',           label: 'Series 4 — display name (empty = column name)', type: 'text', default: '' },
       { key: 's4Color',          label: 'Series 4 — color',                   type: 'color',   default: '#FF7F27' },
       { key: 'legendShow',       label: 'Show legend in header',              type: 'boolean', default: true },
       { key: 'valueLabelSeries', label: 'Value labels on',                    type: 'select',  default: 'first', options: [{v:'first',l:'Series 1 only'},{v:'all',l:'All series'}] },
@@ -3730,8 +3862,8 @@ fit();
 </style>
 </head>
 <body>
-<!-- Data source "grid": the chart reads the grid named in CONFIG.gridName (last attribute column = X-axis, metric columns = series 1..4, all of them drawn).
-     The spans below are then used only outside MSTR (configurator preview) — their names may stay or be cleared. -->
+<!-- Data source "grid": the chart reads the grid named in CONFIG.gridName (last attribute column = X-axis; each series picks a metric column by its header name).
+     The data spans below are then used only outside MSTR (configurator preview) — their names may stay or be cleared. -->
 <!-- [INPUT][DATA] Attribute — shared X-axis time labels (separator-joined strings), e.g. "2026-W47;2026-W48;2026-W49" -->
 <span id="mstr-data-x-INSTANCE" style="display:none">{[${v.xData}]}</span>
 <!-- [INPUT][DATA] Series 1..4 — values, ONE per time label in the same order, e.g. "9;3;2" (series 1 drives the header value) -->
@@ -3755,7 +3887,6 @@ var CONFIG = {
   separator:       ${JSON.stringify(c.separator)},
   dataSource:      ${JSON.stringify(c.dataSource)},    // 'concat' = spans below | 'grid' = read a grid visualization on the page
   gridName:        ${JSON.stringify(c.gridName)},      // grid title (aria-label); last attribute column = X-axis, metric columns = series
-  gridSeriesNames: ${c.gridSeriesNames},              // grid: series names from the metric column headers
   gridEmptyZero:   ${c.gridEmptyZero},                // grid: empty cell = 0 (off = gap in the line)
   gridHide:        ${c.gridHide},                     // grid: hide it visually (it stays rendered, so the data stays readable)
   valueFormat:     ${JSON.stringify(c.valueFormat)},   // 'compact' | 'full'
@@ -3792,11 +3923,13 @@ var CONFIG = {
 var SER = {
   legendShow:  ${c.legendShow},                          // legend with series names in the header
   labelSeries: ${JSON.stringify(c.valueLabelSeries)},   // value labels on 'first' series only | 'all'
-  list: [  // spans mstr-data-y, y2, y3, y4 — all share the time labels in mstr-data-x
-    { show: true,      name: ${JSON.stringify(c.s1Name)}, color: ${JSON.stringify(c.lineColor)} },
-    { show: ${c.s2Show}, name: ${JSON.stringify(c.s2Name)}, color: ${JSON.stringify(c.s2Color)} },
-    { show: ${c.s3Show}, name: ${JSON.stringify(c.s3Name)}, color: ${JSON.stringify(c.s3Color)} },
-    { show: ${c.s4Show}, name: ${JSON.stringify(c.s4Name)}, color: ${JSON.stringify(c.s4Color)} },
+  /* show = draw it; column = grid metric column header (grid mode; empty = Nth metric column); name = legend name (empty = column name)
+     concat mode: series N reads span mstr-data-y / y2 / y3 / y4 */
+  list: [
+    { show: ${c.s1Show}, column: ${JSON.stringify(c.s1Column)}, name: ${JSON.stringify(c.s1Name)}, color: ${JSON.stringify(c.lineColor)} },
+    { show: ${c.s2Show}, column: ${JSON.stringify(c.s2Column)}, name: ${JSON.stringify(c.s2Name)}, color: ${JSON.stringify(c.s2Color)} },
+    { show: ${c.s3Show}, column: ${JSON.stringify(c.s3Column)}, name: ${JSON.stringify(c.s3Name)}, color: ${JSON.stringify(c.s3Color)} },
+    { show: ${c.s4Show}, column: ${JSON.stringify(c.s4Column)}, name: ${JSON.stringify(c.s4Name)}, color: ${JSON.stringify(c.s4Color)} },
   ],
 };
 var EXPAND = {
@@ -3832,78 +3965,35 @@ function grab(id) { var s = ((document.getElementById(id + '-' + uid) || {}).tex
 /* every reader returns { rawX: [labels], raws: [[series 1 values], [series 2 values], ...], names: [series names or ''], warn: '' } */
 function readConcat() {
   return { rawX: grab('mstr-data-x').map(function(s) { return s.trim(); }),
-    raws: ['', '2', '3', '4'].map(function(k) { return grab('mstr-data-y' + k); }), names: [], warn: '' };
+    raws: ['', '2', '3', '4'].map(function(k) { return grab('mstr-data-y' + k); }), warn: '' };
 }
-function findGrid() {
-  var boxes = document.querySelectorAll('.mstrmojo-VIBox[aria-label]'), k;
-  for (k = 0; k < boxes.length; k++) if (boxes[k].getAttribute('aria-label') === CONFIG.gridName) return boxes[k];
-  for (k = 0; k < boxes.length; k++) if (boxes[k].getAttribute('aria-label').indexOf(CONFIG.gridName) === 0) return boxes[k];
-  return null;
-}
-var gridW = null;
-/* the MSTR grid widget behind the box — its model knows the metric count and names (cell classes do not: r-cN are format indexes) */
-function gridModel(box) {
-  var all = window.mstrmojo && window.mstrmojo.all;
-  if (gridW && gridW.gridData && gridW.domNode && box.contains(gridW.domNode)) return gridW.gridData;
-  gridW = null;
-  if (!all) return null;
-  for (var id in all) { var w = all[id]; if (w && w.gridData && w.domNode && box.contains(w.domNode)) { gridW = w; return w.gridData; } }
-  return null;
-}
+${GRID_JS}
 function readGrid() {
-  var box = findGrid(), k, r;
-  if (!box) {
+  var g = mstrGridRead(CONFIG.gridName, CONFIG.gridEmptyZero, CONFIG.gridHide);
+  if (!g) {
     if (!window.mstrmojo) return readConcat();  // outside MSTR (configurator preview) → sample data from the spans
     return { rawX: [], raws: [], names: [], warn: 'Grid "' + CONFIG.gridName + '" not found on this page \\u2014 check its title' };
   }
-  if (CONFIG.gridHide && box.style.visibility !== 'hidden') box.style.visibility = 'hidden';
-  /* the data table: has grid cells and no nested table (MSTR also keeps an outer layout table and a header clone) */
-  var tables = box.querySelectorAll('table'), tbl = null;
-  for (k = 0; k < tables.length && !tbl; k++) if (tables[k].querySelector('td.xtab-td') && !tables[k].querySelector('table')) tbl = tables[k];
-  if (!tbl || tbl.rows.length < 2) return { rawX: [], raws: [], names: [], warn: 'Grid "' + CONFIG.gridName + '" has no rows' };
-  function txt(cell) { return cell.textContent.replace(/\\s+/g, ' ').trim(); }
-  /* metric count M: from the grid model, else = trailing numeric/empty columns (at least one label column stays) */
-  var gd = null; try { gd = gridModel(box); } catch (e) {}
-  var M = gd && gd.gsi && gd.gsi.mx ? gd.gsi.mx.length : 0;
-  if (!M) {
-    var NUMERIC = /^[-(]?[0-9.,\\s\\u00a0%]*[)]?$/;
-    M = Infinity;
-    for (r = 1; r < tbl.rows.length; r++) {
-      var cs = tbl.rows[r].cells, tr = 0;
-      while (tr < cs.length - 1 && NUMERIC.test(txt(cs[cs.length - 1 - tr]))) tr++;
-      M = Math.min(M, tr);
-    }
-    if (!isFinite(M) || M < 1) M = 1;
-  }
-  /* first row = header (attribute names, then metric names); each data row = [merged attributes...] label, value 1..M */
-  var hdr = tbl.rows[0].cells, names = [], raws = [], rawX = [];
-  for (k = 0; k < M; k++) {
-    var hc = hdr[hdr.length - M + k];
-    names.push(hc ? txt(hc) : (gd && gd.gsi.mx[k] ? gd.gsi.mx[k].n : ''));
-    raws.push([]);
-  }
-  for (r = 1; r < tbl.rows.length; r++) {
-    var cells = tbl.rows[r].cells;
-    if (cells.length < M + 1) continue;
-    rawX.push(txt(cells[cells.length - M - 1]));
-    for (k = 0; k < M; k++) { var v = txt(cells[cells.length - M + k]); raws[k].push(v === '' && CONFIG.gridEmptyZero ? '0' : v); }
-  }
-  if (raws.length > SER.list.length) raws.length = SER.list.length;  // max 4 series
-  if (!CONFIG.gridSeriesNames) names = [];
+  var rawX = g.rows.map(function(r) { return r.label; });
   /* several period formats (2026-W40, 2026-10, 2026-10-03) = the grid is not filtered to one granularity */
   var shapes = {}; rawX.forEach(function(l) { shapes[l.replace(/[0-9]/g, '9')] = 1; });
-  var warn = Object.keys(shapes).length > 1 ? 'Grid mixes ' + Object.keys(shapes).length + ' label formats \\u2014 filter it to one granularity (page selector)' : '';
-  return { rawX: rawX, raws: raws, names: names, warn: warn, grid: true };
+  var warn = g.warn || (Object.keys(shapes).length > 1 ? 'Grid mixes ' + Object.keys(shapes).length + ' label formats \\u2014 filter it to one granularity (page selector)' : '');
+  return { rawX: rawX, cols: g.cols, colVals: g.cols.map(function(c, k) { return g.rows.map(function(r) { return r.vals[k]; }); }), warn: warn };
 }
 
 function mount(src) {
 var dead = false;
 var rawX = src.rawX;
-var SERIES = [];
+var SERIES = [], missing = [];
 SER.list.forEach(function(s, k) {
-  if (k > 0 && (!src.raws[k] || (!src.grid && !s.show))) return;  // grid: every metric column is a series (max 4)
-  SERIES.push({ name: (src.names && src.names[k]) || s.name, color: s.color, raw: src.raws[k] || [] });
+  if (!s.show) return;
+  if (src.cols) {  /* grid: the column with this header name (empty = Nth metric column) */
+    var idx = s.column ? mstrGridCol(src.cols, s.column) : k;
+    if (idx < 0 || idx >= src.cols.length) { if (s.column) missing.push(s.column); return; }
+    SERIES.push({ name: s.name || src.cols[idx], color: s.color, raw: src.colVals[idx] });
+  } else SERIES.push({ name: s.name || s.column || 'Series ' + (k + 1), color: s.color, raw: src.raws[k] || [] });
 });
+if (!SERIES.length) SERIES.push({ name: '', color: CONFIG.lineColor, raw: [] });  // everything switched off / not found
 /* every series is aligned to the END (latest period) of the shared time axis; extra or missing entries are the oldest ones */
 var N = rawX.length;
 SERIES.forEach(function(s) { N = Math.max(N, s.raw.length); });
@@ -3933,6 +4023,7 @@ var xWarn = n === 0 ? src.warn : xCount === 0 ? 'X-axis data is empty \\u2014 ch
 /* a series with a different count than the time labels usually means MSTR skipped empty periods → its points may be shifted */
 mismatch.forEach(function(s) { xWarn += (xWarn ? ' | ' : '') + s.name + ': ' + s.raw.length + ' values for ' + rawX.length + ' labels \\u2014 aligned to the latest period'; });
 if (n > 0 && src.warn) xWarn += (xWarn ? ' | ' : '') + src.warn;
+if (missing.length) xWarn += (xWarn ? ' | ' : '') + 'Not in grid "' + CONFIG.gridName + '": ' + missing.join(', ');
 if (xWarn && window.console) console.warn('[Multi-Series Trend Chart] ' + xWarn);
 var MAX_LBL = 20;
 labels = labels.map(function(s) { return s.length > MAX_LBL ? s.slice(0, MAX_LBL - 1) + '\\u2026' : s; });
@@ -4184,7 +4275,7 @@ function render() {
   if (CONFIG.dotShow) SERIES.forEach(function(s, k) {
     for (var j = 0; j < n; j++) { var q = s.pts[j]; if (q && (!dense || j === s.last)) el('circle', { cx: q.x, cy: q.y, r: k === 0 && j === s.last ? CONFIG.dotRadius + 1 : CONFIG.dotRadius, fill: s.color, stroke: CONFIG.bgColor, 'stroke-width': 1.5 }, dotLayer); }
   });
-  if (CONFIG.lastPulse && mLast >= 0) el('circle', { cx: pts[mLast].x, cy: pts[mLast].y, r: 4, fill: 'none', stroke: CONFIG.lineColor, 'stroke-width': 2, 'class': 'tlc-pulse-' + uid }, svg);
+  if (CONFIG.lastPulse && mLast >= 0) el('circle', { cx: pts[mLast].x, cy: pts[mLast].y, r: 4, fill: 'none', stroke: main.color, 'stroke-width': 2, 'class': 'tlc-pulse-' + uid }, svg);
 
   /* value labels — per series; with several series at one date the higher value is labelled above */
   var vMode = dense && CONFIG.valueLabels === 'all' ? 'minmax' : CONFIG.valueLabels;  // compressed data → only min, max, last
@@ -4308,16 +4399,7 @@ function load() {
   destroy = mount(data);
 }
 load();
-if (CONFIG.dataSource === 'grid' && window.MutationObserver) {
-  var loadTimer = 0;
-  new MutationObserver(function(muts) {
-    for (var q = 0; q < muts.length; q++) {
-      var tg = muts[q].target; if (tg.nodeType !== 1) tg = tg.parentNode;
-      if (!tg || !tg.closest || tg.closest('.tlc-card-' + uid) || !tg.closest('.mstrmojo-VIBox')) continue;
-      clearTimeout(loadTimer); loadTimer = setTimeout(load, 250); return;
-    }
-  }).observe(document.body, { childList: true, subtree: true, characterData: true });
-}
+if (CONFIG.dataSource === 'grid') mstrGridWatch(load, 'tlc-card-' + uid);
 })();
 <\/script>
 </body>
