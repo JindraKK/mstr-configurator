@@ -55,6 +55,8 @@
 </style>
 </head>
 <body>
+<!-- Data source "grid": the chart reads the grid named in CONFIG.gridName (last attribute column = X-axis, metric columns = series 1..4).
+     The spans below are then used only outside MSTR (configurator preview) — their names may stay or be cleared. -->
 <!-- [INPUT][DATA] Attribute — shared X-axis time labels (separator-joined strings), e.g. "2026-W47;2026-W48;2026-W49" -->
 <span id="mstr-data-x-INSTANCE" style="display:none">{[Timeinterval Concat]}</span>
 <!-- [INPUT][DATA] Series 1..4 — values, ONE per time label in the same order, e.g. "9;3;2" (series 1 drives the header value) -->
@@ -76,6 +78,10 @@ var CONFIG = {
   titleColor:      "#919FB4",
   headerValueShow: true,
   separator:       ";",
+  dataSource:      "concat",    // 'concat' = spans below | 'grid' = read a grid visualization on the page
+  gridName:        "Visualization 1",      // grid title (aria-label); last attribute column = X-axis, metric columns = series
+  gridSeriesNames: true,              // grid: series names from the metric column headers
+  gridHide:        false,                     // grid: hide it visually (it stays rendered, so the data stays readable)
   valueFormat:     "compact",   // 'compact' | 'full'
   decimals:        2,
   scrollEnable:    true,                  // false = always fit all data, never a scrollbar
@@ -141,17 +147,71 @@ var SVGNS = 'http://www.w3.org/2000/svg';
 /* ── Data ─────────────────────────────────────────────────────── */
 function parseNum(s) {
   s = s.split(' ').join('').split(String.fromCharCode(160)).join('');
+  if (/^[(].*[)]$/.test(s)) return -parseNum(s.slice(1, -1));  // MSTR negative format "(1,234)"
   if (/^-?[0-9]{1,3}(,[0-9]{3})+([.][0-9]+)?$/.test(s)) s = s.split(',').join('');
   else s = s.replace(',', '.');
   return parseFloat(s);
 }
 function grab(id) { var s = ((document.getElementById(id + '-' + uid) || {}).textContent || '').trim(); return s ? s.split(CONFIG.separator) : []; }
-var rawX = grab('mstr-data-x').map(function(s) { return s.trim(); });
+/* every reader returns { rawX: [labels], raws: [[series 1 values], [series 2 values], ...], names: [series names or ''], warn: '' } */
+function readConcat() {
+  return { rawX: grab('mstr-data-x').map(function(s) { return s.trim(); }),
+    raws: ['', '2', '3', '4'].map(function(k) { return grab('mstr-data-y' + k); }), names: [], warn: '' };
+}
+function findGrid() {
+  var boxes = document.querySelectorAll('.mstrmojo-VIBox[aria-label]'), k;
+  for (k = 0; k < boxes.length; k++) if (boxes[k].getAttribute('aria-label') === CONFIG.gridName) return boxes[k];
+  for (k = 0; k < boxes.length; k++) if (boxes[k].getAttribute('aria-label').indexOf(CONFIG.gridName) === 0) return boxes[k];
+  return null;
+}
+function readGrid() {
+  var box = findGrid(), k, r, c;
+  if (!box) {
+    if (!window.mstrmojo) return readConcat();  // outside MSTR (configurator preview) → sample data from the spans
+    return { rawX: [], raws: [], names: [], warn: 'Grid "' + CONFIG.gridName + '" not found on this page \u2014 check its title' };
+  }
+  if (CONFIG.gridHide && box.style.visibility !== 'hidden') box.style.visibility = 'hidden';
+  /* the data table: has grid cells and no nested table (MSTR also keeps an outer layout table and a header clone) */
+  var tables = box.querySelectorAll('table'), tbl = null;
+  for (k = 0; k < tables.length && !tbl; k++) if (tables[k].querySelector('td.xtab-td') && !tables[k].querySelector('table')) tbl = tables[k];
+  if (!tbl) return { rawX: [], raws: [], names: [], warn: 'Grid "' + CONFIG.gridName + '" has no rows' };
+  /* MSTR cell classes: r-c0 = attribute element, r-c1 = metric header, r-c4 = metric value.
+     Rows with a merged (rowspan) attribute still end with their own last-attribute cell → that one is the X label. */
+  var VAL = /(^|\s)r-c4-/, ELM = /(^|\s)r-c0-/, MHD = /(^|\s)r-c1-/;
+  var rawX = [], raws = [], names = [];
+  for (r = 0; r < tbl.rows.length; r++) {
+    var cells = tbl.rows[r].cells, vals = [], lbl = null;
+    for (c = 0; c < cells.length; c++) {
+      var cn = cells[c].className || '', tx = cells[c].textContent.trim();
+      if (MHD.test(cn)) names.push(tx); else if (VAL.test(cn)) vals.push(tx); else if (ELM.test(cn)) lbl = tx;
+    }
+    if (lbl === null || !vals.length) continue;
+    rawX.push(lbl);
+    for (c = 0; c < vals.length; c++) (raws[c] = raws[c] || []).push(vals[c]);
+  }
+  if (!rawX.length && tbl.rows.length > 1) {
+    /* unknown cell classes → plain table: last column = value, the one before = label, first row = header */
+    for (r = 1; r < tbl.rows.length; r++) { var cs = tbl.rows[r].cells; if (cs.length < 2) continue; rawX.push(cs[cs.length - 2].textContent.trim()); (raws[0] = raws[0] || []).push(cs[cs.length - 1].textContent.trim()); }
+    var hc0 = tbl.rows[0].cells; names = hc0.length ? [hc0[hc0.length - 1].textContent.trim()] : [];
+  }
+  if (!CONFIG.gridSeriesNames) names = [];
+  /* several period formats (2026-W40, 2026-10, 2026-10-03) = the grid is not filtered to one granularity */
+  var shapes = {}; rawX.forEach(function(l) { shapes[l.replace(/[0-9]/g, '9')] = 1; });
+  var warn = Object.keys(shapes).length > 1 ? 'Grid mixes ' + Object.keys(shapes).length + ' label formats \u2014 filter it to one granularity (page selector)' : '';
+  return { rawX: rawX, raws: raws, names: names, warn: warn };
+}
+
+function mount(src) {
+var dead = false;
+var rawX = src.rawX;
 var SERIES = [];
-SER.list.forEach(function(s, k) { if (s.show) SERIES.push({ key: k ? String(k + 1) : '', name: s.name, color: s.color }); });
+SER.list.forEach(function(s, k) {
+  if (k > 0 && (!s.show || !src.raws[k])) return;  // grid: one series per metric column (max 4)
+  SERIES.push({ name: (src.names && src.names[k]) || s.name, color: s.color, raw: src.raws[k] || [] });
+});
 /* every series is aligned to the END (latest period) of the shared time axis; extra or missing entries are the oldest ones */
 var N = rawX.length;
-SERIES.forEach(function(s) { s.raw = grab('mstr-data-y' + s.key); N = Math.max(N, s.raw.length); });
+SERIES.forEach(function(s) { N = Math.max(N, s.raw.length); });
 SERIES.forEach(function(s) {
   var off = N - s.raw.length; s.data = [];
   for (var j = 0; j < N; j++) { var v = j < off ? NaN : parseNum(s.raw[j - off]); s.data.push(isNaN(v) ? null : v); }
@@ -171,12 +231,13 @@ var mLast = main.last, mPrev = -1;
 for (i = mLast - 1; i >= 0; i--) if (values[i] !== null) { mPrev = i; break; }
 /* X-axis diagnostics — shown inside the chart so a broken MSTR binding is visible, not silent */
 var xCount = rawX.filter(function(s) { return s.length > 0; }).length;
-var xWarn = n === 0 ? '' : xCount === 0 ? 'X-axis data is empty \u2014 check the X attribute in the container'
+var xWarn = n === 0 ? src.warn : xCount === 0 ? 'X-axis data is empty \u2014 check the X attribute in the container'
   : xCount === 1 && n > 1 ? 'X-axis: 1 label for ' + n + ' values \u2014 check separator "' + CONFIG.separator + '"'
   : xCount < n ? 'X-axis: ' + xCount + ' labels for ' + n + ' values \u2014 oldest ' + (n - xCount) + ' points have no date'
   : '';
 /* a series with a different count than the time labels usually means MSTR skipped empty periods → its points may be shifted */
 mismatch.forEach(function(s) { xWarn += (xWarn ? ' | ' : '') + s.name + ': ' + s.raw.length + ' values for ' + rawX.length + ' labels \u2014 aligned to the latest period'; });
+if (n > 0 && src.warn) xWarn += (xWarn ? ' | ' : '') + src.warn;
 if (xWarn && window.console) console.warn('[Multi-Series Trend Chart] ' + xWarn);
 var MAX_LBL = 20;
 labels = labels.map(function(s) { return s.length > MAX_LBL ? s.slice(0, MAX_LBL - 1) + '\u2026' : s; });
@@ -529,10 +590,39 @@ if (EXPAND.show && header) {
 }
 
 var rafId = 0;
-function schedule() { cancelAnimationFrame(rafId); rafId = requestAnimationFrame(render); }
-if (window.ResizeObserver) new ResizeObserver(schedule).observe(body); else window.addEventListener('resize', schedule);
+function schedule() { if (dead) return; cancelAnimationFrame(rafId); rafId = requestAnimationFrame(render); }
+var ro = null;
+if (window.ResizeObserver) { ro = new ResizeObserver(schedule); ro.observe(body); } else window.addEventListener('resize', schedule);
 schedule();
 setTimeout(schedule, 300);
+/* destroy — called before re-mounting with new data (grid changed after a selector change) */
+return function() {
+  dead = true; expanded = false; cancelAnimationFrame(rafId); if (ro) ro.disconnect();
+  [card, tip, typeof titleTip !== 'undefined' ? titleTip : null, typeof backdrop !== 'undefined' ? backdrop : null].forEach(function(e) { if (e && e.parentNode) e.parentNode.removeChild(e); });
+};
+}  // end mount()
+
+/* ── Load data, re-load when the source grid re-renders (page selector / filter change) ── */
+var destroy = null, lastSig = null;
+function load() {
+  var data = CONFIG.dataSource === 'grid' ? readGrid() : readConcat();
+  var sig = JSON.stringify(data);
+  if (sig === lastSig) return;  // nothing changed → keep the chart (and its scroll position)
+  lastSig = sig;
+  if (destroy) destroy();
+  destroy = mount(data);
+}
+load();
+if (CONFIG.dataSource === 'grid' && window.MutationObserver) {
+  var loadTimer = 0;
+  new MutationObserver(function(muts) {
+    for (var q = 0; q < muts.length; q++) {
+      var tg = muts[q].target; if (tg.nodeType !== 1) tg = tg.parentNode;
+      if (!tg || !tg.closest || tg.closest('.tlc-card-' + uid) || !tg.closest('.mstrmojo-VIBox')) continue;
+      clearTimeout(loadTimer); loadTimer = setTimeout(load, 250); return;
+    }
+  }).observe(document.body, { childList: true, subtree: true, characterData: true });
+}
 })();
 </script>
 </body>
