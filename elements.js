@@ -399,6 +399,8 @@ document.addEventListener('click', function(e) { if (isOpen && !popup.contains(e
   ],
   mstrVars: [],
   generateCode(c) {
+    /* sizes typed as a bare number ("90") would be invalid CSS → add the unit */
+    function unit(v, u) { v = String(v).trim(); return /^-?[0-9]+([.][0-9]+)?$/.test(v) ? v + (u || 'px') : v; }
     return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -426,27 +428,27 @@ document.addEventListener('click', function(e) { if (isOpen && !popup.contains(e
 
       /* Border */
       --border-color:             ${c.borderColor};
-      --border-width:             ${c.borderWidth};
+      --border-width:             ${unit(c.borderWidth)};
 
       /* Border-radius preset: "none" | "top-only" | "all" */
       --border-radius-preset:     "${c.borderRadiusPreset}";
-      --border-radius-size:       ${c.borderRadiusSize};
+      --border-radius-size:       ${unit(c.borderRadiusSize)};
 
       /* Layout */
-      --header-height:            ${c.headerHeight};
+      --header-height:            ${unit(c.headerHeight)};
       --container-width:          100%;
 
       /* Header typography */
       --header-font-family:       ${c.headerFontFamily};
-      --header-font-size:         ${c.headerFontSize};
+      --header-font-size:         ${unit(c.headerFontSize)};
       --header-font-weight:       ${c.headerFontWeight};
-      --header-font-offset:       ${c.headerFontOffset};     /* fine-tune vertical text position */
+      --header-font-offset:       ${unit(c.headerFontOffset)};     /* fine-tune vertical text position */
       --header-font-color:        ${c.headerFontColor};
 
       /* Header divider — vertical line inserted where "|" appears in data-headline */
       --header-divider-color:     ${c.dividerColor};
-      --header-divider-width:     ${c.dividerWidth};
-      --header-divider-height:    ${c.dividerHeight};        /* relative to header height */
+      --header-divider-width:     ${unit(c.dividerWidth)};
+      --header-divider-height:    ${unit(c.dividerHeight, '%')};        /* relative to header height */
 
       box-sizing: border-box;
       width: var(--container-width);
