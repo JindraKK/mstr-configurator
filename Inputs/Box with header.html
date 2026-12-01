@@ -4,25 +4,20 @@
   <meta charset="UTF-8">
   <title>MSTR Container</title>
   <style id="mstr-config-INSTANCE">
-    /* ─── CONFIGURATION ─────────────────────────────────────────────────────────
-       Edit CSS variables below to customise the container appearance.
-       For the headline text, edit the data-headline attribute on the
-       container <div> — it must live in HTML markup so that MSTR can
-       substitute {[...]} variable tokens.
-
-       Use the pipe character "|" inside data-headline to insert a styled
-       vertical divider line between sections of the title text.
-       Standard HTML tags (<b>, <i>, <span style='...'>) are supported
-       for inline formatting. Use single quotes for attribute values.
-
-       The placeholder class name "INSTANCE" is replaced at runtime by a unique
-       suffix — no manual renaming needed when duplicating this container.
-       ─────────────────────────────────────────────────────────────────────────── */
+    /* ═══════════════════════════════════════════════════════════════
+       CONFIGURATION — edit CSS variables below to customise appearance.
+       For headline text, edit the data-headline attribute on the div
+       in the HTML body below.
+       Use "|" in data-headline to insert a vertical divider.
+       Standard HTML tags are supported; use single quotes inside.
+       [[Column name]] in data-headline = value of that column in the grid
+       named in GRID below (MSTR formatting kept; follows page selectors).
+       ═══════════════════════════════════════════════════════════════ */
     .mstr-container-INSTANCE {
 
-      /* Header bar background */
+      /* Header background */
       --header-bg-color:          #313131;
-      --header-bg-opacity:        1;        /* 0–1 */
+      --header-bg-opacity:        1;      /* 0–1 */
 
       /* Body background */
       --body-bg-color:            #1A1A1A;
@@ -32,13 +27,8 @@
       --border-color:             #35383A;
       --border-width:             1px;
 
-      /* Border-radius preset:
-           "none"       →  0px
-           "top-only"   →  rounded top corners only
-           "all"        →  all corners rounded              */
+      /* Border-radius preset: "none" | "top-only" | "all" */
       --border-radius-preset:     "top-only";
-
-      /* Radius size used when corners are rounded */
       --border-radius-size:       8px;
 
       /* Layout */
@@ -48,16 +38,15 @@
       /* Header typography */
       --header-font-family:       'Segoe UI', sans-serif;
       --header-font-size:         30px;
-      --header-font-weight:       400;      /* base weight; use <b> in data-headline for inline bold */
-      --header-font-offset:       0px;      /* fine-tune vertical text position, e.g. -2px to nudge up */
+      --header-font-weight:       400;
+      --header-font-offset:       0px;     /* fine-tune vertical text position */
       --header-font-color:        #C8C8C8;
 
-      /* Header divider — vertical line inserted wherever "|" appears in data-headline */
+      /* Header divider — vertical line inserted where "|" appears in data-headline */
       --header-divider-color:     #555555;
       --header-divider-width:     1px;
-      --header-divider-height: 0.9em;   /* was: 60% */
+      --header-divider-height:    60%;        /* relative to header height */
 
-      /* ─── CONTAINER WRAPPER ───────────────────────────────────────────────── */
       box-sizing: border-box;
       width: var(--container-width);
       height: 100%;
@@ -67,166 +56,176 @@
       overflow: hidden;
       border-radius: 0;
     }
-
-    /* ─── HEADER ────────────────────────────────────────────────────────────── */
     .mstr-header-INSTANCE {
       height: var(--header-height);
-      display: flex;
-      align-items: center;
-      padding: 0 14px;
-      overflow: hidden;
+      display: flex; align-items: center; padding: 0 14px; overflow: hidden;
       background-color: var(--header-bg-color);
     }
-
-	.mstr-title-INSTANCE {
-	  margin-top: var(--header-font-offset);
-	  font-size: var(--header-font-size);
-	  font-family: var(--header-font-family);
-	  font-weight: var(--header-font-weight);
-	  color: var(--header-font-color);
-	  letter-spacing: 0.02em;
-	  white-space: pre;
-	}
-
-    /* ─── HEADER DIVIDER — styled replacement for "|" in headline ─────────── */
+    .mstr-title-INSTANCE {
+      height: 100%; margin-top: var(--header-font-offset);
+      font-size: var(--header-font-size); font-family: var(--header-font-family);
+      font-weight: var(--header-font-weight); color: var(--header-font-color);
+      letter-spacing: 0.02em; white-space: nowrap; text-overflow: ellipsis;
+      display: flex; align-items: center;
+    }
+    .mstr-part-INSTANCE { white-space: nowrap; }
     .mstr-divider-INSTANCE {
-      display: inline-block;
-      width: var(--header-divider-width);
-      height: var(--header-divider-height);
-      background-color: var(--header-divider-color);
-      margin: 0 14px;
-      flex-shrink: 0;
-      vertical-align: middle;
+      display: inline-block; width: var(--header-divider-width);
+      height: var(--header-divider-height); background-color: var(--header-divider-color);
+      margin: 0 14px; flex-shrink: 0; vertical-align: middle;
     }
-
-    /* ─── BODY ──────────────────────────────────────────────────────────────── */
-    .mstr-body-INSTANCE {
-      flex: 1;
-      box-sizing: border-box;
-      background-color: rgba(255, 255, 255, 0.10);
-    }
+    .mstr-body-INSTANCE { flex: 1; box-sizing: border-box; background-color: rgba(255,255,255,0.10); }
   </style>
 </head>
 <body>
-
-  <!-- ═══════════════════════════════════════════════════════════════════════════
-       [INPUT][DATA] — Headline text (data-headline attribute below)
-       ═══════════════════════════════════════════════════════════════════════════
-       Edit the data-headline attribute value on the div below.
-       MSTR {[Variable]} tokens are substituted here because they sit in HTML
-       markup — MSTR performs token replacement before JS runs.
-
-       Use "|" (pipe) to insert a vertical divider line between text segments.
-       Use standard HTML for inline formatting (<b>, <i>, <span style='...'>).
-       Use single quotes for attribute values inside data-headline.
-       Wrap individual values in <span data-help-id="..."> to make them
-       targetable by the Help Overlay container.
-       Example:  "Label <b style='color:#E0E0E0'>{[Value]}</b> | <i>4W Change</i>"
-       ═══════════════════════════════════════════════════════════════════════════ -->
+  <!-- [INPUT][DATA] Headline text — MSTR {[Variable]} tokens are substituted here.
+       Use "|" to insert a divider. HTML formatting supported (single quotes only).
+       Wrap values in <span data-help-id="..."> to target them from Help Overlay. -->
   <div class="mstr-container-INSTANCE"
        data-headline="Total Platform Users  <b style='color:#F4F4F4'>{[UAA - Total]}</b> | <i>4W Change  <span style='color:#F4F4F4'>{[Uaa 4w Change Pct - Total]}</span></i>">
-
     <div class="mstr-header-INSTANCE">
       <div class="mstr-title-INSTANCE"></div>
     </div>
     <div class="mstr-body-INSTANCE"></div>
   </div>
-
   <script>
-    /* =========================================================================
-       Automatic unique instance isolation
-       =========================================================================
-       Problem: MSTR renders all HTML containers in a shared DOM. Any CSS class
-       used in multiple containers collides — the last definition wins for all.
-
-       Solution: replace the placeholder string "INSTANCE" in all class names
-       and in the <style> block with a runtime-generated unique suffix.
-       Each container therefore gets its own fully isolated set of CSS classes.
-
-       When duplicating this container, no changes are needed — every copy
-       generates its own suffix independently on load.
-       ========================================================================= */
-
     (function () {
-      /* ── Step 1: generate unique suffix ── */
+      /* ═══ CONFIGURATION ═══ */
+      var HEADER_SHOW = true;   // false = no header bar, the body fills the whole box
+      var GRID = {                       // source of [[Column]] values in the headline
+        name: "DS Customers KPI",
+        row:  "last",   // 'last' | 'first'
+        hide: false,
+      };
+      /* ═════════════════════ */
       var uid = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-
-      /* ── Step 2: rewrite the <style> block ──
-         Replace every occurrence of "INSTANCE" in the config <style> tag
-         so CSS rules are scoped to this suffix only. */
       var styleEl = document.getElementById('mstr-config-INSTANCE');
       styleEl.id  = 'mstr-config-' + uid;
       styleEl.textContent = styleEl.textContent.split('INSTANCE').join(uid);
-
-      /* ── Step 3: rewrite class names on DOM elements ──
-         Walk every element inside <body> and replace "INSTANCE" in classList. */
       document.querySelectorAll('[class*="INSTANCE"]').forEach(function (el) {
-        var updated = Array.from(el.classList).map(function (cls) {
-          return cls.split('INSTANCE').join(uid);
-        });
+        var updated = Array.from(el.classList).map(function (cls) { return cls.split('INSTANCE').join(uid); });
         el.className = updated.join(' ');
       });
-
-      /* ── Step 4: initialise this container ── */
-
-      /* Helper: convert hex color + opacity (0–1) to rgba() string */
       function hexToRgba(hex, opacity) {
-        var h = hex.replace('#', '');
-        var r = parseInt(h.substring(0, 2), 16);
-        var g = parseInt(h.substring(2, 4), 16);
-        var b = parseInt(h.substring(4, 6), 16);
+        var h = hex.replace('#', ''); var r = parseInt(h.substring(0,2),16); var g = parseInt(h.substring(2,4),16); var b = parseInt(h.substring(4,6),16);
         return 'rgba(' + r + ',' + g + ',' + b + ',' + opacity + ')';
       }
-
       var container = document.querySelector('.mstr-container-' + uid);
       var header    = container.querySelector('.mstr-header-' + uid);
+      
       var headline  = container.querySelector('.mstr-title-' + uid);
       var body      = container.querySelector('.mstr-body-' + uid);
       var styles    = getComputedStyle(container);
-
-      /* Utility: strip quotes and whitespace from CSS string values */
-      var str = function (prop) {
-        return styles.getPropertyValue(prop).trim().replace(/^["']|["']$/g, '');
-      };
-      var num = function (prop) {
-        return parseFloat(styles.getPropertyValue(prop).trim());
-      };
-
-      /* ── Headline text from data-attribute (MSTR substitutes tokens here) ──
-         Markup supported in data-headline:
-           "|"              → vertical divider line
-           HTML tags         → rendered as-is (<b>, <i>, <span style='...'>)
-         Uses innerHTML — content is safe as it comes from the static
-         data-headline attribute controlled by the dashboard author. */
+      var str = function (prop) { return styles.getPropertyValue(prop).trim().replace(/^["']|["']$/g, ''); };
+      var num = function (prop) { return parseFloat(styles.getPropertyValue(prop).trim()); };
       var rawHeadline = container.getAttribute('data-headline') || '';
+      /* MSTR re-indents saved HTML, inserting line breaks into the attribute:
+         collapse any whitespace run containing a newline to one space, then keep
+         intentional multiple spaces as non-breaking spaces. */
+      rawHeadline = rawHeadline.replace(/\s*[\r\n]\s*/g, ' ')
+        .replace(/ {2,}/g, function (m) { return new Array(m.length).join('\u00a0') + ' '; });
       var dividerSpan = '<span class="mstr-divider-' + uid + '"></span>';
-
-      var parts = rawHeadline.split('|');
-      headline.innerHTML = parts.map(function (part) {
-        return part.trim();
-      }).join(dividerSpan);
-
-      /* ── Header background ── */
-      header.style.backgroundColor = hexToRgba(str('--header-bg-color'), num('--header-bg-opacity'));
-
-      /* ── Body background ── */
-      body.style.backgroundColor = hexToRgba(str('--body-bg-color'), num('--body-bg-opacity'));
-
-      /* ── Border radius preset ── */
-      var preset = str('--border-radius-preset');   /* "none" | "top-only" | "all" */
-      var radius = str('--border-radius-size');
-
-      if (preset === 'none') {
-        container.style.borderRadius = '0';
-      } else if (preset === 'top-only') {
-        container.style.borderRadius = radius + ' ' + radius + ' 0 0';
-        header.style.borderRadius    = 'calc(' + radius + ' - 1px) calc(' + radius + ' - 1px) 0 0';
-      } else if (preset === 'all') {
-        container.style.borderRadius = radius;
-        header.style.borderRadius    = 'calc(' + radius + ' - 1px) calc(' + radius + ' - 1px) 0 0';
+      header.style.display = HEADER_SHOW ? '' : 'none';
+      /* ── MSTR grid reader ─────────────────────────────────────────────
+         Finds a grid visualization by its title (aria-label) and reads it from the DOM.
+         MSTR cell classes r-cN are FORMAT indexes (each metric format gets its own N), so the
+         structure is used instead: metric count from the grid model (gsi.mx), then in each row
+         the last M cells = metric values and the cell before them = last attribute (label). */
+      function mstrGridFind(name) {
+        var boxes = document.querySelectorAll('.mstrmojo-VIBox[aria-label]'), k;
+        for (k = 0; k < boxes.length; k++) if (boxes[k].getAttribute('aria-label') === name) return boxes[k];
+        for (k = 0; k < boxes.length; k++) if (boxes[k].getAttribute('aria-label').indexOf(name) === 0) return boxes[k];
+        return null;
       }
+      var mstrGridW = null;
+      function mstrGridModel(box) {
+        var all = window.mstrmojo && window.mstrmojo.all;
+        if (mstrGridW && mstrGridW.gridData && mstrGridW.domNode && box.contains(mstrGridW.domNode)) return mstrGridW.gridData;
+        mstrGridW = null;
+        if (!all) return null;
+        for (var id in all) { var w = all[id]; if (w && w.gridData && w.domNode && box.contains(w.domNode)) { mstrGridW = w; return w.gridData; } }
+        return null;
+      }
+      /* returns { cols: [metric column headers], rows: [{ label, vals: [] }], warn } — or null when the grid is not on the page */
+      function mstrGridRead(name, emptyZero, hide) {
+        var box = mstrGridFind(name), k, r;
+        if (!box) return null;
+        if (hide && box.style.visibility !== 'hidden') box.style.visibility = 'hidden';
+        /* the data table: has grid cells and no nested table (MSTR also keeps an outer layout table and a header clone) */
+        var tables = box.querySelectorAll('table'), tbl = null;
+        for (k = 0; k < tables.length && !tbl; k++) if (tables[k].querySelector('td.xtab-td') && !tables[k].querySelector('table')) tbl = tables[k];
+        if (!tbl || tbl.rows.length < 2) return { cols: [], rows: [], warn: 'Grid "' + name + '" has no rows' };
+        function txt(cell) { return cell.textContent.replace(/\s+/g, ' ').trim(); }
+        var gd = null; try { gd = mstrGridModel(box); } catch (e) {}
+        var M = gd && gd.gsi && gd.gsi.mx ? gd.gsi.mx.length : 0;
+        if (!M) {  /* no model → metric count = trailing numeric/empty columns */
+          var NUMERIC = /^[-(]?[0-9.,\s\u00a0%]*[)]?$/;
+          M = Infinity;
+          for (r = 1; r < tbl.rows.length; r++) {
+            var cs = tbl.rows[r].cells, tr = 0;
+            while (tr < cs.length && NUMERIC.test(txt(cs[cs.length - 1 - tr]))) tr++;
+            M = Math.min(M, tr);
+          }
+          if (!isFinite(M) || M < 1) M = 1;
+        }
+        var hdr = tbl.rows[0].cells, cols = [], rows = [];
+        for (k = 0; k < M; k++) { var hc = hdr[hdr.length - M + k]; cols.push(hc ? txt(hc) : (gd && gd.gsi.mx[k] ? gd.gsi.mx[k].n : '')); }
+        for (r = 1; r < tbl.rows.length; r++) {
+          var cells = tbl.rows[r].cells, vals = [];
+          if (cells.length < M) continue;
+          for (k = 0; k < M; k++) { var v = txt(cells[cells.length - M + k]); vals.push(v === '' && emptyZero ? '0' : v); }
+          rows.push({ label: cells.length > M ? txt(cells[cells.length - M - 1]) : '', vals: vals });
+        }
+        return { cols: cols, rows: rows, warn: '' };
+      }
+      /* column index by header name (case-insensitive), -1 = not in the grid */
+      function mstrGridCol(cols, name) {
+        var n = String(name).trim().toLowerCase();
+        for (var k = 0; k < cols.length; k++) if (cols[k].toLowerCase() === n) return k;
+        return -1;
+      }
+      /* calls fn (debounced) whenever a grid on the page re-renders — e.g. after a page selector change */
+      function mstrGridWatch(fn, ownClass) {
+        if (!window.MutationObserver) return;
+        var timer = 0;
+        new MutationObserver(function(muts) {
+          for (var q = 0; q < muts.length; q++) {
+            var tg = muts[q].target; if (tg.nodeType !== 1) tg = tg.parentNode;
+            if (!tg || !tg.closest || tg.closest('.' + ownClass) || !tg.closest('.mstrmojo-VIBox')) continue;
+            clearTimeout(timer); timer = setTimeout(fn, 250); return;
+          }
+        }).observe(document.body, { childList: true, subtree: true, characterData: true });
+      }
+      /* [[Column]] tokens → value of that column in the grid row (re-read when the grid re-renders) */
+      var TOKEN = /\[\[([^\]]+)\]\]/g, hasTokens = TOKEN.test(rawHeadline), lastHtml = null;
+      function esc(s) { return String(s).split('&').join('&amp;').split('<').join('&lt;').split('>').join('&gt;'); }
+      function fill(text) {
+        if (!hasTokens) return text;
+        var g = mstrGridRead(GRID.name, false, GRID.hide), row = g && g.rows.length ? g.rows[GRID.row === 'first' ? 0 : g.rows.length - 1] : null;
+        return text.replace(TOKEN, function (m, col) {
+          col = col.trim();
+          if (!g) return window.mstrmojo ? '<span title="Grid &quot;' + esc(GRID.name) + '&quot; not found on this page">—</span>'
+            : '<span style="border-bottom:1px dotted currentColor" title="Grid value (preview)">' + esc(col) + '</span>';  // configurator preview
+          var k = mstrGridCol(g.cols, col);
+          if (k < 0 || !row) return '<span title="Column &quot;' + esc(col) + '&quot; not in grid &quot;' + esc(GRID.name) + '&quot;">—</span>';
+          return esc(row.vals[k]);
+        });
+      }
+      function renderHeadline() {
+        var html = rawHeadline.split('|').map(function (part) {
+          return '<span class="mstr-part-' + uid + '">' + fill(part.trim()) + '</span>';
+        }).join(dividerSpan);
+        if (html !== lastHtml) { lastHtml = html; headline.innerHTML = html; }
+      }
+      renderHeadline();
+      if (hasTokens) mstrGridWatch(renderHeadline, 'mstr-container-' + uid);
+      header.style.backgroundColor = hexToRgba(str('--header-bg-color'), num('--header-bg-opacity'));
+      body.style.backgroundColor   = hexToRgba(str('--body-bg-color'),   num('--body-bg-opacity'));
+      var preset = str('--border-radius-preset'); var radius = str('--border-radius-size');
+      if (preset === 'none') { container.style.borderRadius = '0'; }
+      else if (preset === 'top-only') { container.style.borderRadius = radius + ' ' + radius + ' 0 0'; header.style.borderRadius = 'calc(' + radius + ' - 1px) calc(' + radius + ' - 1px) 0 0'; }
+      else if (preset === 'all') { container.style.borderRadius = radius; header.style.borderRadius = 'calc(' + radius + ' - 1px) calc(' + radius + ' - 1px) 0 0'; }
     })();
   </script>
-
 </body>
 </html>

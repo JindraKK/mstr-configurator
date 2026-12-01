@@ -359,11 +359,17 @@ document.addEventListener('click', function(e) { if (isOpen && !popup.contains(e
   id: 'box-with-header',
   name: 'Box with Header',
   hasPreview: true,
-  description: 'Container with a styled header bar and an empty body. The header supports MSTR variables and HTML formatting.',
+  description: 'Container with a styled header bar (can be hidden) and an empty body. The header supports MSTR variables, [[Grid column]] values read from a grid on the page (follow page selectors), and HTML formatting.',
   groups: [
     { name: 'Header — text', open: true, fields: [
-      { key: 'headline', label: 'Header text (HTML)', type: 'html-textarea', default: 'Total Platform Users  <b style=\'color:#F4F4F4\'>{[UAA - Total]}</b> | <i>4W Change  <span style=\'color:#F4F4F4\'>{[Uaa 4w Change Pct - Total]}</span></i>' },
+      { key: 'headerShow', label: 'Show header', type: 'boolean', default: true },
+      { key: 'headline', label: 'Header text (HTML) — {[MSTR field]} or [[Grid column]]', type: 'html-textarea', default: 'Total Platform Users  <b style=\'color:#F4F4F4\'>{[UAA - Total]}</b> | <i>4W Change  <span style=\'color:#F4F4F4\'>{[Uaa 4w Change Pct - Total]}</span></i>' },
       { key: 'helpId',   label: 'Help Overlay ID (leave empty to skip)', type: 'text', default: '' },
+    ]},
+    { name: 'Header — grid values', open: false, fields: [
+      { key: 'gridName', label: 'Grid for [[Column]] values: title (aria-label)', type: 'text',   default: 'DS Customers KPI' },
+      { key: 'gridRow',  label: 'Grid: which row',                              type: 'select', default: 'last', options: [{v:'last',l:'Last row (one-row grid, or Total at the bottom)'},{v:'first',l:'First row (Total at the top)'}] },
+      { key: 'gridHide', label: 'Grid: hide it (stays on the page as data source)', type: 'boolean', default: false },
     ]},
     { name: 'Header — appearance', open: true, fields: [
       { key: 'headerBgColor',    label: 'Header background color', type: 'color',  default: '#313131' },
@@ -405,6 +411,8 @@ document.addEventListener('click', function(e) { if (isOpen && !popup.contains(e
        in the HTML body below.
        Use "|" in data-headline to insert a vertical divider.
        Standard HTML tags are supported; use single quotes inside.
+       [[Column name]] in data-headline = value of that column in the grid
+       named in GRID below (MSTR formatting kept; follows page selectors).
        ═══════════════════════════════════════════════════════════════ */
     .mstr-container-INSTANCE {
 
@@ -476,13 +484,21 @@ document.addEventListener('click', function(e) { if (isOpen && !popup.contains(e
        Wrap values in <span data-help-id="..."> to target them from Help Overlay. -->
   <div class="mstr-container-INSTANCE"
        data-headline="${c.headline}">
-    <div class="mstr-header-INSTANCE">
+    <div class="mstr-header-INSTANCE"${c.headerShow ? '' : ' style="display:none"'}>
       <div class="mstr-title-INSTANCE"></div>
     </div>
     <div class="mstr-body-INSTANCE"></div>
   </div>
   <script>
     (function () {
+      /* ═══ CONFIGURATION ═══ */
+      var HEADER_SHOW = ${c.headerShow};   // false = no header bar, the body fills the whole box
+      var GRID = {                       // source of [[Column]] values in the headline
+        name: ${JSON.stringify(c.gridName)},
+        row:  ${JSON.stringify(c.gridRow)},   // 'last' | 'first'
+        hide: ${c.gridHide},
+      };
+      /* ═════════════════════ */
       var uid = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
       var styleEl = document.getElementById('mstr-config-INSTANCE');
       styleEl.id  = 'mstr-config-' + uid;
@@ -510,10 +526,31 @@ document.addEventListener('click', function(e) { if (isOpen && !popup.contains(e
       rawHeadline = rawHeadline.replace(/\\s*[\\r\\n]\\s*/g, ' ')
         .replace(/ {2,}/g, function (m) { return new Array(m.length).join('\\u00a0') + ' '; });
       var dividerSpan = '<span class="mstr-divider-' + uid + '"></span>';
-      var parts = rawHeadline.split('|');
-      headline.innerHTML = parts.map(function (part) {
-        return '<span class="mstr-part-' + uid + '">' + part.trim() + '</span>';
-      }).join(dividerSpan);
+      header.style.display = HEADER_SHOW ? '' : 'none';
+${GRID_JS.replace(/^/gm, '      ')}
+      /* [[Column]] tokens → value of that column in the grid row (re-read when the grid re-renders) */
+      var TOKEN = /\\[\\[([^\\]]+)\\]\\]/g, hasTokens = TOKEN.test(rawHeadline), lastHtml = null;
+      function esc(s) { return String(s).split('&').join('&amp;').split('<').join('&lt;').split('>').join('&gt;'); }
+      function fill(text) {
+        if (!hasTokens) return text;
+        var g = mstrGridRead(GRID.name, false, GRID.hide), row = g && g.rows.length ? g.rows[GRID.row === 'first' ? 0 : g.rows.length - 1] : null;
+        return text.replace(TOKEN, function (m, col) {
+          col = col.trim();
+          if (!g) return window.mstrmojo ? '<span title="Grid &quot;' + esc(GRID.name) + '&quot; not found on this page">\u2014</span>'
+            : '<span style="border-bottom:1px dotted currentColor" title="Grid value (preview)">' + esc(col) + '</span>';  // configurator preview
+          var k = mstrGridCol(g.cols, col);
+          if (k < 0 || !row) return '<span title="Column &quot;' + esc(col) + '&quot; not in grid &quot;' + esc(GRID.name) + '&quot;">\u2014</span>';
+          return esc(row.vals[k]);
+        });
+      }
+      function renderHeadline() {
+        var html = rawHeadline.split('|').map(function (part) {
+          return '<span class="mstr-part-' + uid + '">' + fill(part.trim()) + '</span>';
+        }).join(dividerSpan);
+        if (html !== lastHtml) { lastHtml = html; headline.innerHTML = html; }
+      }
+      renderHeadline();
+      if (hasTokens) mstrGridWatch(renderHeadline, 'mstr-container-' + uid);
       header.style.backgroundColor = hexToRgba(str('--header-bg-color'), num('--header-bg-opacity'));
       body.style.backgroundColor   = hexToRgba(str('--body-bg-color'),   num('--body-bg-opacity'));
       var preset = str('--border-radius-preset'); var radius = str('--border-radius-size');
