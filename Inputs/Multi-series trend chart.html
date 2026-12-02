@@ -259,9 +259,9 @@ function periodParse(l) {
   if (/^[0-9]{4}$/.test(l)) return { kind: 'y', no: +l, fmt: function(no) { return '' + no; } };
   return null;
 }
-/* inserts the periods missing between the first and the last label; cols = value arrays parallel to rawX, missing = '0'.
+/* inserts the periods missing between the first and the last label; cols = value arrays parallel to rawX, missing = value for an added period.
    Returns { rawX, cols, warn } — unchanged (with a warning) when the labels are not a clean ascending time axis. */
-function periodFill(rawX, cols) {
+function periodFill(rawX, cols, missing) {
   function skip(why) { return { rawX: rawX, cols: cols, warn: 'Missing periods not filled: ' + why }; }
   if (rawX.length < 2) return { rawX: rawX, cols: cols, warn: '' };
   if (cols.some(function(c) { return c.length && c.length !== rawX.length; })) return skip('number of values and labels differs');
@@ -276,7 +276,7 @@ function periodFill(rawX, cols) {
   if (ps[ps.length - 1].no - ps[0].no > 3000) return skip('range too long');
   var ox = [], oc = cols.map(function() { return []; });
   ps.forEach(function(p, i) {
-    for (var no = i ? ps[i - 1].no + 1 : p.no; no < p.no; no++) { ox.push(p.fmt(no)); oc.forEach(function(c, q) { if (cols[q].length) c.push('0'); }); }
+    for (var no = i ? ps[i - 1].no + 1 : p.no; no < p.no; no++) { ox.push(p.fmt(no)); oc.forEach(function(c, q) { if (cols[q].length) c.push(missing); }); }
     ox.push(rawX[i]); oc.forEach(function(c, q) { if (cols[q].length) c.push(cols[q][i]); });
   });
   return { rawX: ox, cols: oc, warn: '' };
@@ -706,7 +706,7 @@ var destroy = null, lastSig = null;
 function load() {
   var data = CONFIG.dataSource === 'grid' ? readGrid() : readConcat();
   if (CONFIG.fillMissing === 'zero') {
-    var f = periodFill(data.rawX, data.cols ? data.colVals : data.raws);
+    var f = periodFill(data.rawX, data.cols ? data.colVals : data.raws, '0');
     data.rawX = f.rawX; if (data.cols) data.colVals = f.cols; else data.raws = f.cols;
     if (f.warn) data.warn = (data.warn ? data.warn + ' | ' : '') + f.warn;
   }

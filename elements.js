@@ -104,9 +104,9 @@ function periodParse(l) {
   if (/^[0-9]{4}$/.test(l)) return { kind: 'y', no: +l, fmt: function(no) { return '' + no; } };
   return null;
 }
-/* inserts the periods missing between the first and the last label; cols = value arrays parallel to rawX, missing = '0'.
+/* inserts the periods missing between the first and the last label; cols = value arrays parallel to rawX, missing = value for an added period.
    Returns { rawX, cols, warn } — unchanged (with a warning) when the labels are not a clean ascending time axis. */
-function periodFill(rawX, cols) {
+function periodFill(rawX, cols, missing) {
   function skip(why) { return { rawX: rawX, cols: cols, warn: 'Missing periods not filled: ' + why }; }
   if (rawX.length < 2) return { rawX: rawX, cols: cols, warn: '' };
   if (cols.some(function(c) { return c.length && c.length !== rawX.length; })) return skip('number of values and labels differs');
@@ -121,7 +121,7 @@ function periodFill(rawX, cols) {
   if (ps[ps.length - 1].no - ps[0].no > 3000) return skip('range too long');
   var ox = [], oc = cols.map(function() { return []; });
   ps.forEach(function(p, i) {
-    for (var no = i ? ps[i - 1].no + 1 : p.no; no < p.no; no++) { ox.push(p.fmt(no)); oc.forEach(function(c, q) { if (cols[q].length) c.push('0'); }); }
+    for (var no = i ? ps[i - 1].no + 1 : p.no; no < p.no; no++) { ox.push(p.fmt(no)); oc.forEach(function(c, q) { if (cols[q].length) c.push(missing); }); }
     ox.push(rawX[i]); oc.forEach(function(c, q) { if (cols[q].length) c.push(cols[q][i]); });
   });
   return { rawX: ox, cols: oc, warn: '' };
@@ -1982,7 +1982,7 @@ if (TRIGGER_PAGE_ID) { setInterval(checkUrl, URL_POLL_MS); checkUrl(); }
       { key: 'titleColor',      label: 'Title color',                type: 'color',   default: '#919FB4' },
       { key: 'headerValueShow', label: 'Show last value + change in header', type: 'boolean', default: true },
       { key: 'separator',       label: 'Data separator (MSTR concat)', type: 'text',  default: ';' },
-      { key: 'valueFormat',     label: 'Value label format',         type: 'select',  default: 'compact', options: [{v:'compact',l:'Compact (3.03M)'},{v:'full',l:'Full (3,031,235)'}] },
+      { key: 'valueFormat',     label: 'Value label format',         type: 'select',  default: 'compact', options: [{v:'compact',l:'Compact (3.03M)'},{v:'full',l:'Full (3,031,235)'},{v:'percent',l:'Percent (50%) — values without a % sign are ×100'}] },
       { key: 'decimals',        label: 'Decimal places',             type: 'number',  default: 2, min: 0, max: 4 },
       { key: 'helpId',          label: 'Help Overlay ID (leave empty to skip)', type: 'text', default: '' },
     ]},
@@ -1990,11 +1990,13 @@ if (TRIGGER_PAGE_ID) { setInterval(checkUrl, URL_POLL_MS); checkUrl(); }
       { key: 'dataSource',      label: 'Read data from',             type: 'select',  default: 'concat', options: [{v:'concat',l:'MSTR concat metrics (spans below)'},{v:'grid',l:'Grid visualization on the page'}] },
       { key: 'gridName',        label: 'Grid: title (aria-label)',   type: 'text',    default: 'Visualization 1' },
       { key: 'gridColumn',      label: 'Grid: value column (header name; empty = 1st metric column)', type: 'text', default: '' },
+      { key: 'gridRowAttr',     label: 'Grid: use only rows where this attribute column (header; empty = all rows) …', type: 'text', default: '' },
+      { key: 'gridRowValue',    label: '… has this value (a period present in the grid only with other values counts as 0)', type: 'text', default: '0' },
       { key: 'gridTotalLabel',  label: 'Grid: skip rows labelled (Total row; empty = keep all)', type: 'text', default: 'Total' },
       { key: 'gridEmptyLabel',  label: 'Grid: label for a row with an empty attribute (empty = skip that row)', type: 'text', default: 'No option' },
       { key: 'gridEmptyZero',   label: 'Grid: empty cells count as 0', type: 'boolean', default: true },
       { key: 'gridHide',        label: 'Grid: hide it (stays on the page as data source)', type: 'boolean', default: false },
-      { key: 'fillMissing',     label: 'Missing periods (between the first and last one)', type: 'select', default: 'none', options: [{v:'none',l:'Leave out (only periods in the data)'},{v:'zero',l:'Fill with 0'}] },
+      { key: 'fillMissing',     label: 'Missing periods (between the first and last one)', type: 'select', default: 'none', options: [{v:'none',l:'Leave out (only periods in the data)'},{v:'zero',l:'Fill with 0'},{v:'gap',l:'Gap in the line (N/A)'}] },
     ]},
     { name: 'Scrolling', open: true, fields: [
       { key: 'scrollEnable',    label: 'Allow scrolling (off = always fit all data into the box)', type: 'boolean', default: true },
@@ -2140,12 +2142,14 @@ var CONFIG = {
   dataSource:      ${JSON.stringify(c.dataSource)},    // 'concat' = spans below | 'grid' = read a grid visualization on the page
   gridName:        ${JSON.stringify(c.gridName)},      // grid title (aria-label); last attribute column = X-axis labels
   gridColumn:      ${JSON.stringify(c.gridColumn)},    // metric column header with the values (empty = 1st metric column)
+  gridRowAttr:     ${JSON.stringify(c.gridRowAttr)},   // attribute column header: use only its rows with gridRowValue; empty = all rows
+  gridRowValue:    ${JSON.stringify(c.gridRowValue)},  // a period that has only rows with other values = 0; a period not in the grid = missing (fillMissing)
   gridTotalLabel:  ${JSON.stringify(c.gridTotalLabel)},  // rows with this label are skipped (Total row); empty = keep all
   gridEmptyLabel:  ${JSON.stringify(c.gridEmptyLabel)},  // label for a row whose attribute is empty (NULL bucket); empty = skip it
   gridEmptyZero:   ${c.gridEmptyZero},                // grid: empty cell = 0
   gridHide:        ${c.gridHide},                     // grid: hide it visually (it stays rendered, so the data stays readable)
-  fillMissing:     ${JSON.stringify(c.fillMissing)},   // 'none' | 'zero' = add missing periods (weeks, months, days, quarters, years) with 0
-  valueFormat:     ${JSON.stringify(c.valueFormat)},   // 'compact' | 'full'
+  fillMissing:     ${JSON.stringify(c.fillMissing)},   // missing periods (weeks, months, days, quarters, years): 'none' = leave out | 'zero' = add with 0 | 'gap' = add as N/A, line is interrupted
+  valueFormat:     ${JSON.stringify(c.valueFormat)},   // 'compact' | 'full' | 'percent' (value without a % sign = ratio, x100)
   decimals:        ${c.decimals},
   scrollEnable:    ${c.scrollEnable},                  // false = always fit all data, never a scrollbar
   startPosition:   ${JSON.stringify(c.startPosition)}, // 'right' = open on latest data
@@ -2222,6 +2226,29 @@ function readGrid() {
   var idx = CONFIG.gridColumn ? mstrGridCol(g.cols, CONFIG.gridColumn) : 0;
   if (idx < 0 || idx >= g.cols.length) return { rawX: [], rawY: [], warn: 'Column "' + CONFIG.gridColumn + '" not in grid "' + CONFIG.gridName + '" (has: ' + g.cols.join(', ') + ')' };
   var tot = String(CONFIG.gridTotalLabel || '').trim().toLowerCase(), rx = [], ry = [];
+  if (CONFIG.gridRowAttr) {
+    /* one row value per period; periods are collected from ALL rows, so "no such row" (= 0) differs from "period not in the grid" */
+    var attrCols = g.attrCols || [], ai = mstrGridCol(attrCols, CONFIG.gridRowAttr), li = attrCols.length - 1;
+    if (g.rows.length && ai < 0) return { rawX: [], rawY: [], warn: 'Attribute "' + CONFIG.gridRowAttr + '" not in grid "' + CONFIG.gridName + '" (has: ' + attrCols.join(', ') + ')' };
+    if (li === ai) li--;  // labels = last attribute column other than the filtered one
+    if (g.rows.length && li < 0) return { rawX: [], rawY: [], warn: 'Grid "' + CONFIG.gridName + '" has no attribute column for the X-axis besides "' + CONFIG.gridRowAttr + '"' };
+    var want = String(CONFIG.gridRowValue).trim().toLowerCase(), seen = {}, per = [], dup = '', hits = 0;
+    g.rows.forEach(function(r) {
+      var lbl = r.attrs[li] || '', av = (r.attrs[ai] || '').toLowerCase();
+      if (tot && (lbl.toLowerCase() === tot || av === tot)) return;
+      if (!lbl) { if (!CONFIG.gridEmptyLabel) return; lbl = CONFIG.gridEmptyLabel; }
+      var key = 'k' + lbl;
+      if (!seen[key]) { seen[key] = { x: lbl, y: null, p: periodParse(lbl) }; per.push(seen[key]); }
+      if (av !== want) return;
+      if (seen[key].y !== null) dup = lbl; else { seen[key].y = r.vals[idx]; hits++; }
+    });
+    /* the grid may be sorted by the filtered attribute first → restore the time order */
+    if (per.length && per.every(function(q) { return q.p && q.p.kind === per[0].p.kind; })) per.sort(function(a, b) { return a.p.no - b.p.no; });
+    var rw = g.warn || '';
+    if (per.length && !hits) rw += (rw ? ' | ' : '') + 'No row with ' + CONFIG.gridRowAttr + ' = ' + CONFIG.gridRowValue + ' \\u2014 everything is 0';
+    if (dup) rw += (rw ? ' | ' : '') + 'More rows with ' + CONFIG.gridRowAttr + ' = ' + CONFIG.gridRowValue + ' for "' + dup + '" \\u2014 the first one is used';
+    return { rawX: per.map(function(q) { return q.x; }), rawY: per.map(function(q) { return q.y === null ? '0' : q.y; }), warn: rw };
+  }
   g.rows.forEach(function(r) {
     var lbl = r.label;
     if (tot && lbl.toLowerCase() === tot) return;                                    // Total row
@@ -2237,10 +2264,14 @@ var rawY = src.rawY, rawX = src.rawX;
 var offset = rawX.length - rawY.length;  // always align labels to the END (latest data); extra or missing labels are the oldest ones
 var values = [], labels = [];
 for (var i = 0; i < rawY.length; i++) {
-  var num = parseNum(rawY[i]);
-  if (!isNaN(num)) { values.push(num); labels.push(rawX[i + offset] || ''); }
+  var num = rawY[i] === null ? null : parseNum(rawY[i]);  // null = N/A (gap)
+  if (num === null && !values.length) continue;           // a gap only makes sense between two values
+  if (num !== null && CONFIG.valueFormat === 'percent' && rawY[i].indexOf('%') < 0) num *= 100;
+  if (num === null || !isNaN(num)) { values.push(num); labels.push(rawX[i + offset] || ''); }
 }
-var n = values.length;
+while (values.length && values[values.length - 1] === null) { values.pop(); labels.pop(); }
+var n = values.length, real = values.filter(function(x) { return x !== null; });
+var prevVal = real.length > 1 ? real[real.length - 2] : 0;  // previous non-empty value; 0 = change % not shown
 /* X-axis diagnostics — shown inside the chart so a broken MSTR binding is visible, not silent */
 var xCount = rawX.filter(function(s) { return s.length > 0; }).length;
 var xWarn = n === 0 && src.warn ? src.warn : xCount === 0 ? 'X-axis data is empty \\u2014 check the X attribute in the container'
@@ -2258,7 +2289,8 @@ var altBar = labels.map(function(s) { return !!ALT[s.toLowerCase()]; });  // bef
 var MAX_LBL = 20;
 labels = labels.map(function(s) { return s.length > MAX_LBL ? s.slice(0, MAX_LBL - 1) + '\\u2026' : s; });
 
-function fmtFull(x) { return x.toLocaleString('en-US', { maximumFractionDigits: CONFIG.decimals }); }
+var PCT = CONFIG.valueFormat === 'percent' ? '%' : '';
+function fmtFull(x) { return x.toLocaleString('en-US', { maximumFractionDigits: CONFIG.decimals }) + PCT; }
 function fmtCompact(x) {
   var a = Math.abs(x);
   if (a >= 1e9) return (x / 1e9).toFixed(CONFIG.decimals) + 'B';
@@ -2266,8 +2298,8 @@ function fmtCompact(x) {
   if (a >= 1e3) return (x / 1e3).toFixed(Math.min(CONFIG.decimals, 1)) + 'K';
   return fmtFull(x);
 }
-function fmt(x) { return CONFIG.valueFormat === 'full' ? fmtFull(x) : fmtCompact(x); }
-function fmtAxis(x) { var a = Math.abs(x); if (a >= 1e9) return +(x / 1e9).toFixed(2) + 'B'; if (a >= 1e6) return +(x / 1e6).toFixed(2) + 'M'; if (a >= 1e3) return +(x / 1e3).toFixed(1) + 'K'; return +x.toFixed(2) + ''; }
+function fmt(x) { return CONFIG.valueFormat !== 'compact' ? fmtFull(x) : fmtCompact(x); }
+function fmtAxis(x) { if (PCT) return +x.toFixed(2) + PCT; var a = Math.abs(x); if (a >= 1e9) return +(x / 1e9).toFixed(2) + 'B'; if (a >= 1e6) return +(x / 1e6).toFixed(2) + 'M'; if (a >= 1e3) return +(x / 1e3).toFixed(1) + 'K'; return +x.toFixed(2) + ''; }
 
 /* ── DOM skeleton ─────────────────────────────────────────────── */
 var card = document.createElement('div'); card.className = 'tlc-card-' + uid;
@@ -2283,8 +2315,8 @@ if (CONFIG.title || CONFIG.headerValueShow || EXPAND.show) {
   if (CONFIG.headerValueShow && n > 0) {
     var per = document.createElement('span'); per.className = 'tlc-period-' + uid; per.textContent = labels[n - 1]; header.appendChild(per);
     var hv = document.createElement('span'); hv.className = 'tlc-hval-' + uid; hv.textContent = fmtFull(values[n - 1]); header.appendChild(hv);
-    if (n > 1 && values[n - 2] !== 0) {
-      var pct = (values[n - 1] - values[n - 2]) / Math.abs(values[n - 2]) * 100;
+    if (prevVal !== 0) {
+      var pct = (values[n - 1] - prevVal) / Math.abs(prevVal) * 100;
       var hc = document.createElement('span'); hc.className = 'tlc-hchg-' + uid;
       hc.textContent = (pct > 0 ? '\\u25B2 +' : pct < 0 ? '\\u25BC ' : '\\u25A0 ') + pct.toFixed(1) + '%';
       hc.style.color = pct >= 0 ? CONFIG.changePosColor : CONFIG.changeNegColor;
@@ -2325,7 +2357,7 @@ var tip = document.createElement('div'); tip.className = 'tlc-tip-' + uid; docum
 if (TOOLTIP.show && header) {
   var tv1 = ((document.getElementById('mstr-data-t1-' + uid) || {}).textContent || '').trim();
   var tv2 = ((document.getElementById('mstr-data-t2-' + uid) || {}).textContent || '').trim();
-  var chg = n > 1 && values[n - 2] !== 0 ? (values[n - 1] - values[n - 2]) / Math.abs(values[n - 2]) * 100 : null;
+  var chg = prevVal !== 0 ? (values[n - 1] - prevVal) / Math.abs(prevVal) * 100 : null;
   var titleTip = document.createElement('div');
   titleTip.style.cssText = 'position:fixed;background:#1a2535;border:1px solid #2e3f55;box-shadow:0 4px 16px rgba(0,0,0,0.45);border-radius:6px;padding:10px 13px;min-width:200px;max-width:280px;white-space:normal;line-height:1.5;pointer-events:none;opacity:0;transition:opacity 0.15s ease;z-index:9999;font-family:' + TOOLTIP.font + ';font-size:' + TOOLTIP.fontSize + ';color:' + TOOLTIP.textColor + ';';
   titleTip.innerHTML = TOOLTIP.html.split('{VALUE1}').join(tv1).split('{VALUE2}').join(tv2)
@@ -2434,7 +2466,7 @@ function render() {
   H -= Math.max(0, scroller.offsetHeight - scroller.clientHeight);
   var plotH = Math.max(10, H - padT - padB);
 
-  var vMin = Math.min.apply(null, values), vMax = Math.max.apply(null, values), lo, hi;
+  var vMin = Math.min.apply(null, real), vMax = Math.max.apply(null, real), lo, hi;
   if (isBar) {
     /* bars always grow from zero */
     lo = Math.min(0, vMin); hi = Math.max(0, vMax);
@@ -2444,11 +2476,13 @@ function render() {
     lo = vMin; hi = vMax;
     var pad = (hi - lo) * 0.12 || Math.abs(hi) * 0.1 || 1; lo -= pad; hi += pad;
     if (CONFIG.yFromZero && vMin >= 0) lo = 0;
+    if (PCT && vMin >= 0) lo = Math.max(0, lo);      // a share never needs axis space below 0 % or above 100 %
+    if (PCT && vMax <= 100) hi = Math.min(100, hi);
   }
   var step = niceStep(hi - lo, Math.max(2, Math.min(4, Math.floor(plotH / 28))));
   function Y(val) { return padT + (hi - val) / (hi - lo) * plotH; }
   function X(idx) { return isBar ? padL + gapL + (idx + 0.5) * spacing : n === 1 ? padL + gapL + avail / 2 : padL + gapL + idx * spacing; }
-  var pts = values.map(function(val, idx) { return { x: X(idx), y: Y(val) }; });
+  var pts = values.map(function(val, idx) { return { x: X(idx), y: val === null ? null : Y(val) }; });
   var baseY = padT + plotH;
 
   scroller.innerHTML = '';
@@ -2457,7 +2491,7 @@ function render() {
   var grad = el('linearGradient', { id: 'tlc-grad-' + uid, x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
   el('stop', { offset: '0%', 'stop-color': CONFIG.lineColor, 'stop-opacity': CONFIG.areaOpacity }, grad);
   el('stop', { offset: '100%', 'stop-color': CONFIG.lineColor, 'stop-opacity': 0 }, grad);
-  var glow = el('filter', { id: 'tlc-glow-' + uid, x: '-20%', y: '-50%', width: '140%', height: '200%' }, defs);
+  var glow = el('filter', { id: 'tlc-glow-' + uid, filterUnits: 'userSpaceOnUse', x: 0, y: 0, width: totalW, height: H }, defs);  // absolute region: a flat line has no bounding-box height and would vanish
   el('feGaussianBlur', { stdDeviation: 3, result: 'b' }, glow);
   var mg = el('feMerge', {}, glow); el('feMergeNode', { in: 'b' }, mg); el('feMergeNode', { in: 'SourceGraphic' }, mg);
 
@@ -2481,6 +2515,7 @@ function render() {
   if (isBar) {
     var bw = Math.max(1, spacing * CONFIG.barWidth / 100);
     for (i = 0; i < n; i++) {
+      if (values[i] === null) { bars.push(el('path', {}, svg)); continue; }
       var up = values[i] >= 0, bh = Math.max(1, Math.abs(zeroY - pts[i].y)), bx = pts[i].x - bw / 2;
       var r = Math.min(CONFIG.barRadius, bw / 2, bh), y0 = zeroY,y1 = up ? zeroY - bh : zeroY + bh, s = up ? 1 : -1;
       /* rounded corners only on the value end, flat on the zero line */
@@ -2489,9 +2524,17 @@ function render() {
       bars.push(el('path', { d: bd, fill: altBar[i] ? CONFIG.barAltColor : CONFIG.lineColor, style: 'transition:opacity 0.12s ease' }, svg));
     }
   } else {
-    var d = linePath(pts);
-    if (CONFIG.areaFill && n > 1) el('path', { d: d + 'L' + pts[n - 1].x + ',' + baseY + 'L' + pts[0].x + ',' + baseY + 'Z', fill: 'url(#tlc-grad-' + uid + ')' }, svg);
-    if (n > 1) el('path', { d: d, fill: 'none', stroke: CONFIG.lineColor, 'stroke-width': CONFIG.lineWidth, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', filter: 'url(#tlc-glow-' + uid + ')' }, svg);
+    /* one path per run of values — a gap (N/A) is not bridged */
+    var run = [];
+    for (i = 0; i <= n; i++) {
+      if (i < n && pts[i].y !== null) { run.push(pts[i]); continue; }
+      if (run.length > 1) {
+        var d = linePath(run);
+        if (CONFIG.areaFill) el('path', { d: d + 'L' + run[run.length - 1].x + ',' + baseY + 'L' + run[0].x + ',' + baseY + 'Z', fill: 'url(#tlc-grad-' + uid + ')' }, svg);
+        el('path', { d: d, fill: 'none', stroke: CONFIG.lineColor, 'stroke-width': CONFIG.lineWidth, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', filter: 'url(#tlc-glow-' + uid + ')' }, svg);
+      }
+      run = [];
+    }
   }
 
   /* x-axis labels — thinned, anchored to the LAST point so the latest period is always labelled */
@@ -2516,18 +2559,22 @@ function render() {
 
   /* points */
   var dotLayer = el('g', {}, svg);
-  if (CONFIG.dotShow && !isBar) for (i = 0; i < n; i++) if (!dense || i === n - 1) el('circle', { cx: pts[i].x, cy: pts[i].y, r: i === n - 1 ? CONFIG.dotRadius + 1 : CONFIG.dotRadius, fill: CONFIG.lineColor, stroke: CONFIG.bgColor, 'stroke-width': 1.5 }, dotLayer);
+  /* a value between two gaps has no line → its point is always drawn */
+  function lone(k) { return pts[k].y !== null && n > 1 && (k === 0 || pts[k - 1].y === null) && (k === n - 1 || pts[k + 1].y === null); }
+  if (!isBar) for (i = 0; i < n; i++) if (pts[i].y !== null && (lone(i) || (CONFIG.dotShow && (!dense || i === n - 1)))) el('circle', { cx: pts[i].x, cy: pts[i].y, r: i === n - 1 ? CONFIG.dotRadius + 1 : CONFIG.dotRadius, fill: CONFIG.lineColor, stroke: CONFIG.bgColor, 'stroke-width': 1.5 }, dotLayer);
   if (CONFIG.lastPulse && !isBar) el('circle', { cx: pts[n - 1].x, cy: pts[n - 1].y, r: 4, fill: 'none', stroke: CONFIG.lineColor, 'stroke-width': 2, 'class': 'tlc-pulse-' + uid }, svg);
 
   /* value labels */
   var show = {};
   var vMode = dense && CONFIG.valueLabels === 'all' ? 'minmax' : CONFIG.valueLabels;  // compressed data → only min, max, last
   if (vMode === 'all') { var vStep = spacing > 0 ? Math.max(1, Math.ceil((fmt(hi).length * lf * 0.6 + 8) / spacing)) : 1; for (i = n - 1; i >= 0; i -= vStep) show[i] = 1; }
-  if (vMode === 'minmax') { show[values.indexOf(Math.min.apply(null, values))] = 1; show[values.indexOf(Math.max.apply(null, values))] = 1; }
+  if (vMode === 'minmax') { show[values.indexOf(vMin)] = 1; show[values.indexOf(vMax)] = 1; }
   if (CONFIG.valueLabels !== 'none') show[n - 1] = 1;
   for (var key in show) {
     i = +key;
-    var nb = i === 0 ? values[1] : i === n - 1 ? values[n - 2] : (values[i - 1] + values[i + 1]) / 2;
+    if (values[i] === null) continue;
+    var nbs = [values[i - 1], values[i + 1]].filter(function(x) { return x !== undefined && x !== null; });
+    var nb = nbs.length ? (nbs[0] + nbs[nbs.length - 1]) / 2 : undefined;
     var above = nb === undefined || values[i] >= nb;
     var vy = above ? pts[i].y - CONFIG.dotRadius - 5 : pts[i].y + CONFIG.dotRadius + lf + 3;
     if (vy > baseY - 2) vy = pts[i].y - CONFIG.dotRadius - 5;
@@ -2553,13 +2600,14 @@ function render() {
     var r = svg.getBoundingClientRect(), mx = e.clientX - r.left;
     var idx = isBar ? Math.max(0, Math.min(n - 1, Math.floor((mx - padL - gapL) / spacing)))
       : n === 1 ? 0 : Math.max(0, Math.min(n - 1, Math.round((mx - padL - gapL) / spacing)));
-    var p = pts[idx];
+    var p = pts[idx], na = p.y === null;
+    if (na) p = { x: p.x, y: isBar ? zeroY : baseY };
     if (isBar) { p = { x: p.x, y: Math.min(p.y, zeroY) }; bars.forEach(function(bEl, k) { bEl.setAttribute('opacity', k === idx ? 1 : 0.55); }); }
     else {
       cross.setAttribute('x1', p.x); cross.setAttribute('x2', p.x); cross.setAttribute('opacity', 1);
-      hDot.setAttribute('cx', p.x); hDot.setAttribute('cy', p.y); hDot.setAttribute('opacity', 1);
+      hDot.setAttribute('cx', p.x); hDot.setAttribute('cy', p.y); hDot.setAttribute('opacity', na ? 0 : 1);
     }
-    tip.innerHTML = '<span class="tlc-tip-lbl-' + uid + '">' + labels[idx] + '</span><span class="tlc-tip-val-' + uid + '">' + fmtFull(values[idx]) + '</span>';
+    tip.innerHTML = '<span class="tlc-tip-lbl-' + uid + '">' + labels[idx] + '</span><span class="tlc-tip-val-' + uid + '">' + (na ? 'N/A' : fmtFull(values[idx])) + '</span>';
     tip.style.opacity = '1';
     var tw = tip.offsetWidth, th = tip.offsetHeight, tl = r.left + p.x - tw / 2, tt = r.top + p.y - th - 12;
     if (tl < 4) tl = 4; if (tl + tw > window.innerWidth - 4) tl = window.innerWidth - tw - 4; if (tt < 4) tt = r.top + p.y + 14;
@@ -2631,8 +2679,9 @@ return function() {
 var destroy = null, lastSig = null;
 function load() {
   var data = CONFIG.dataSource === 'grid' ? readGrid() : readConcat();
-  if (CONFIG.fillMissing === 'zero') {
-    var f = periodFill(data.rawX, [data.rawY.map(function(v) { return String(v).trim() === '' ? '0' : v; })]);
+  if (CONFIG.fillMissing !== 'none') {
+    var gap = CONFIG.fillMissing === 'gap';
+    var f = periodFill(data.rawX, [data.rawY.map(function(v) { return gap ? (isNaN(parseNum(v)) ? null : v) : v.trim() === '' ? '0' : v; })], gap ? null : '0');
     data.rawX = f.rawX; data.rawY = f.cols[0];
     if (f.warn) data.warn = (data.warn ? data.warn + ' | ' : '') + f.warn;
   }
@@ -4667,7 +4716,7 @@ var destroy = null, lastSig = null;
 function load() {
   var data = CONFIG.dataSource === 'grid' ? readGrid() : readConcat();
   if (CONFIG.fillMissing === 'zero') {
-    var f = periodFill(data.rawX, data.cols ? data.colVals : data.raws);
+    var f = periodFill(data.rawX, data.cols ? data.colVals : data.raws, '0');
     data.rawX = f.rawX; if (data.cols) data.colVals = f.cols; else data.raws = f.cols;
     if (f.warn) data.warn = (data.warn ? data.warn + ' | ' : '') + f.warn;
   }
