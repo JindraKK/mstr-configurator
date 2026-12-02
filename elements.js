@@ -82,6 +82,51 @@ function mstrGridWatch(fn, ownClass) {
   }).observe(document.body, { childList: true, subtree: true, characterData: true });
 }`;
 
+/* Shared period filler — injected into Trend Line Chart and Multi-Series Trend Chart. Escape backslashes twice. */
+var PERIOD_JS = `/* ── Missing periods ──────────────────────────────────────────────
+   Label <-> running number of the period, so a gap in the numbers = missing periods.
+   Known formats: 2026-W40 (ISO weeks, 52/53 per year), 2026-10, 2026-10-03, 2026-Q4, 2026. */
+function periodParse(l) {
+  var m, D = 86400000;
+  function p2(x) { return (x < 10 ? '0' : '') + x; }
+  if ((m = /^([0-9]{4})([- ]?)W([0-9]{1,2})$/i.exec(l))) {
+    var pad = m[3].length === 2, sep = m[2], j4 = Date.UTC(+m[1], 0, 4);
+    var mon = j4 - ((new Date(j4).getUTCDay() + 6) % 7) * D;          // Monday of ISO week 1
+    return { kind: 'w', no: Math.round((mon - Date.UTC(1970, 0, 5)) / D / 7) + (+m[3] - 1), fmt: function(no) {
+      var th = new Date(Date.UTC(1970, 0, 8) + no * 7 * D), y = th.getUTCFullYear();  // Thursday decides the ISO year
+      var w = Math.floor((th.getTime() - Date.UTC(y, 0, 1)) / D / 7) + 1;
+      return y + sep + 'W' + (pad ? p2(w) : w);
+    } };
+  }
+  if ((m = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/.exec(l))) return { kind: 'd', no: Math.round(Date.UTC(+m[1], m[2] - 1, +m[3]) / D), fmt: function(no) { return new Date(no * D).toISOString().slice(0, 10); } };
+  if ((m = /^([0-9]{4})([- ]?)Q([1-4])$/i.exec(l))) { var qs = m[2]; return { kind: 'q', no: m[1] * 4 + (m[3] - 1), fmt: function(no) { return Math.floor(no / 4) + qs + 'Q' + (no % 4 + 1); } }; }
+  if ((m = /^([0-9]{4})-([0-9]{2})$/.exec(l))) return { kind: 'm', no: m[1] * 12 + (m[2] - 1), fmt: function(no) { return Math.floor(no / 12) + '-' + p2(no % 12 + 1); } };
+  if (/^[0-9]{4}$/.test(l)) return { kind: 'y', no: +l, fmt: function(no) { return '' + no; } };
+  return null;
+}
+/* inserts the periods missing between the first and the last label; cols = value arrays parallel to rawX, missing = '0'.
+   Returns { rawX, cols, warn } — unchanged (with a warning) when the labels are not a clean ascending time axis. */
+function periodFill(rawX, cols) {
+  function skip(why) { return { rawX: rawX, cols: cols, warn: 'Missing periods not filled: ' + why }; }
+  if (rawX.length < 2) return { rawX: rawX, cols: cols, warn: '' };
+  if (cols.some(function(c) { return c.length && c.length !== rawX.length; })) return skip('number of values and labels differs');
+  var ps = [], k;
+  for (k = 0; k < rawX.length; k++) {
+    var p = periodParse(rawX[k]);
+    if (!p || p.fmt(p.no).toUpperCase() !== rawX[k].toUpperCase()) return skip('unknown period "' + rawX[k] + '"');
+    if (k && p.kind !== ps[0].kind) return skip('mixed period formats');
+    if (k && p.no <= ps[k - 1].no) return skip('labels are not ascending or repeat ("' + rawX[k] + '")');
+    ps.push(p);
+  }
+  if (ps[ps.length - 1].no - ps[0].no > 3000) return skip('range too long');
+  var ox = [], oc = cols.map(function() { return []; });
+  ps.forEach(function(p, i) {
+    for (var no = i ? ps[i - 1].no + 1 : p.no; no < p.no; no++) { ox.push(p.fmt(no)); oc.forEach(function(c, q) { if (cols[q].length) c.push('0'); }); }
+    ox.push(rawX[i]); oc.forEach(function(c, q) { if (cols[q].length) c.push(cols[q][i]); });
+  });
+  return { rawX: ox, cols: oc, warn: '' };
+}`;
+
 var ELEMENTS = [
 
 // ══════════════════════════════════════════════════════════════
@@ -1949,6 +1994,7 @@ if (TRIGGER_PAGE_ID) { setInterval(checkUrl, URL_POLL_MS); checkUrl(); }
       { key: 'gridEmptyLabel',  label: 'Grid: label for a row with an empty attribute (empty = skip that row)', type: 'text', default: 'No option' },
       { key: 'gridEmptyZero',   label: 'Grid: empty cells count as 0', type: 'boolean', default: true },
       { key: 'gridHide',        label: 'Grid: hide it (stays on the page as data source)', type: 'boolean', default: false },
+      { key: 'fillMissing',     label: 'Missing periods (between the first and last one)', type: 'select', default: 'none', options: [{v:'none',l:'Leave out (only periods in the data)'},{v:'zero',l:'Fill with 0'}] },
     ]},
     { name: 'Scrolling', open: true, fields: [
       { key: 'scrollEnable',    label: 'Allow scrolling (off = always fit all data into the box)', type: 'boolean', default: true },
@@ -2098,6 +2144,7 @@ var CONFIG = {
   gridEmptyLabel:  ${JSON.stringify(c.gridEmptyLabel)},  // label for a row whose attribute is empty (NULL bucket); empty = skip it
   gridEmptyZero:   ${c.gridEmptyZero},                // grid: empty cell = 0
   gridHide:        ${c.gridHide},                     // grid: hide it visually (it stays rendered, so the data stays readable)
+  fillMissing:     ${JSON.stringify(c.fillMissing)},   // 'none' | 'zero' = add missing periods (weeks, months, days, quarters, years) with 0
   valueFormat:     ${JSON.stringify(c.valueFormat)},   // 'compact' | 'full'
   decimals:        ${c.decimals},
   scrollEnable:    ${c.scrollEnable},                  // false = always fit all data, never a scrollbar
@@ -2165,6 +2212,7 @@ function grab(id) { return ((document.getElementById(id + '-' + uid) || {}).text
 /* every reader returns { rawX: [labels], rawY: [values], warn: '' } */
 function readConcat() { return { rawX: grab('mstr-data-x').map(function(s) { return s.trim(); }), rawY: grab('mstr-data-y'), warn: '' }; }
 ${GRID_JS}
+${PERIOD_JS}
 function readGrid() {
   var g = mstrGridRead(CONFIG.gridName, CONFIG.gridEmptyZero, CONFIG.gridHide);
   if (!g) {
@@ -2583,6 +2631,11 @@ return function() {
 var destroy = null, lastSig = null;
 function load() {
   var data = CONFIG.dataSource === 'grid' ? readGrid() : readConcat();
+  if (CONFIG.fillMissing === 'zero') {
+    var f = periodFill(data.rawX, [data.rawY.map(function(v) { return String(v).trim() === '' ? '0' : v; })]);
+    data.rawX = f.rawX; data.rawY = f.cols[0];
+    if (f.warn) data.warn = (data.warn ? data.warn + ' | ' : '') + f.warn;
+  }
   var sig = JSON.stringify(data);
   if (sig === lastSig) return;  // nothing changed → keep the chart (and its scroll position)
   lastSig = sig;
@@ -3938,6 +3991,7 @@ if (CONFIG.dataSource === 'grid') mstrGridWatch(load, 'kpb-card-' + uid);
       { key: 'gridName',        label: 'Grid: title (aria-label)',   type: 'text',    default: 'Visualization 1' },
       { key: 'gridEmptyZero',   label: 'Grid: empty cells count as 0 (off = gap in the line)', type: 'boolean', default: true },
       { key: 'gridHide',        label: 'Grid: hide it (stays on the page as data source)', type: 'boolean', default: false },
+      { key: 'fillMissing',     label: 'Missing periods (between the first and last one)', type: 'select', default: 'none', options: [{v:'none',l:'Leave out (only periods in the data)'},{v:'zero',l:'Fill with 0'}] },
     ]},
     { name: 'Scrolling', open: true, fields: [
       { key: 'scrollEnable',    label: 'Allow scrolling (off = always fit all data into the box)', type: 'boolean', default: true },
@@ -4107,6 +4161,7 @@ var CONFIG = {
   gridName:        ${JSON.stringify(c.gridName)},      // grid title (aria-label); last attribute column = X-axis, metric columns = series
   gridEmptyZero:   ${c.gridEmptyZero},                // grid: empty cell = 0 (off = gap in the line)
   gridHide:        ${c.gridHide},                     // grid: hide it visually (it stays rendered, so the data stays readable)
+  fillMissing:     ${JSON.stringify(c.fillMissing)},   // 'none' | 'zero' = add missing periods (weeks, months, days, quarters, years) with 0
   valueFormat:     ${JSON.stringify(c.valueFormat)},   // 'compact' | 'full'
   decimals:        ${c.decimals},
   scrollEnable:    ${c.scrollEnable},                  // false = always fit all data, never a scrollbar
@@ -4186,6 +4241,7 @@ function readConcat() {
     raws: ['', '2', '3', '4'].map(function(k) { return grab('mstr-data-y' + k); }), warn: '' };
 }
 ${GRID_JS}
+${PERIOD_JS}
 function readGrid() {
   var g = mstrGridRead(CONFIG.gridName, CONFIG.gridEmptyZero, CONFIG.gridHide);
   if (!g) {
@@ -4610,6 +4666,11 @@ return function() {
 var destroy = null, lastSig = null;
 function load() {
   var data = CONFIG.dataSource === 'grid' ? readGrid() : readConcat();
+  if (CONFIG.fillMissing === 'zero') {
+    var f = periodFill(data.rawX, data.cols ? data.colVals : data.raws);
+    data.rawX = f.rawX; if (data.cols) data.colVals = f.cols; else data.raws = f.cols;
+    if (f.warn) data.warn = (data.warn ? data.warn + ' | ' : '') + f.warn;
+  }
   var sig = JSON.stringify(data);
   if (sig === lastSig) return;  // nothing changed → keep the chart (and its scroll position)
   lastSig = sig;
