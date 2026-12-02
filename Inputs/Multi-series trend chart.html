@@ -82,7 +82,7 @@ var CONFIG = {
   gridName:        "Visualization 1",      // grid title (aria-label); last attribute column = X-axis, metric columns = series
   gridEmptyZero:   true,                // grid: empty cell = 0 (off = gap in the line)
   gridHide:        false,                     // grid: hide it visually (it stays rendered, so the data stays readable)
-  fillMissing:     "none",   // 'none' | 'zero' = add missing periods (weeks, months, days, quarters, years) with 0
+  fillMissing:     "none",   // missing periods (weeks, months, days, quarters, years): 'none' = leave out | 'zero' = add with 0 | 'gap' = add as N/A, lines are interrupted
   valueFormat:     "compact",   // 'compact' | 'full'
   decimals:        2,
   scrollEnable:    true,                  // false = always fit all data, never a scrollbar
@@ -536,7 +536,7 @@ function render() {
     el('stop', { offset: '0%', 'stop-color': s.color, 'stop-opacity': CONFIG.areaOpacity * (k === 0 ? 1 : 0.6) }, grad);
     el('stop', { offset: '100%', 'stop-color': s.color, 'stop-opacity': 0 }, grad);
   });
-  var glow = el('filter', { id: 'tlc-glow-' + uid, x: '-20%', y: '-50%', width: '140%', height: '200%' }, defs);
+  var glow = el('filter', { id: 'tlc-glow-' + uid, filterUnits: 'userSpaceOnUse', x: 0, y: 0, width: totalW, height: H }, defs);  // absolute region: a flat line has no bounding-box height and would vanish
   el('feGaussianBlur', { stdDeviation: 3, result: 'b' }, glow);
   var mg = el('feMerge', {}, glow); el('feMergeNode', { in: 'b' }, mg); el('feMergeNode', { in: 'SourceGraphic' }, mg);
 
@@ -585,8 +585,10 @@ function render() {
 
   /* points */
   var dotLayer = el('g', {}, svg);
-  if (CONFIG.dotShow) SERIES.forEach(function(s, k) {
-    for (var j = 0; j < n; j++) { var q = s.pts[j]; if (q && (!dense || j === s.last)) el('circle', { cx: q.x, cy: q.y, r: k === 0 && j === s.last ? CONFIG.dotRadius + 1 : CONFIG.dotRadius, fill: s.color, stroke: CONFIG.bgColor, 'stroke-width': 1.5 }, dotLayer); }
+  /* a value between two gaps has no line → its point is always drawn */
+  function lone(s, j) { return n > 1 && !s.pts[j - 1] && !s.pts[j + 1]; }
+  SERIES.forEach(function(s, k) {
+    for (var j = 0; j < n; j++) { var q = s.pts[j]; if (q && (lone(s, j) || (CONFIG.dotShow && (!dense || j === s.last)))) el('circle', { cx: q.x, cy: q.y, r: k === 0 && j === s.last ? CONFIG.dotRadius + 1 : CONFIG.dotRadius, fill: s.color, stroke: CONFIG.bgColor, 'stroke-width': 1.5 }, dotLayer); }
   });
   if (CONFIG.lastPulse && mLast >= 0) el('circle', { cx: pts[mLast].x, cy: pts[mLast].y, r: 4, fill: 'none', stroke: main.color, 'stroke-width': 2, 'class': 'tlc-pulse-' + uid }, svg);
 
@@ -626,15 +628,14 @@ function render() {
     var p = { x: X(idx), y: Infinity }, rows = '';
     SERIES.forEach(function(s, k) {
       var q = s.pts[idx];
-      if (!q) { hDots[k].setAttribute('opacity', 0); return; }
-      hDots[k].setAttribute('cx', q.x); hDots[k].setAttribute('cy', q.y); hDots[k].setAttribute('opacity', 1);
-      p.y = Math.min(p.y, q.y);
-      rows += '<div style="margin-top:2px"><i style="display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;background:' + s.color + '"></i><span class="tlc-tip-lbl-' + uid + '">' + s.name + '</span><span class="tlc-tip-val-' + uid + '">' + fmtFull(s.data[idx]) + '</span></div>';
+      hDots[k].setAttribute('opacity', q ? 1 : 0);
+      if (q) { hDots[k].setAttribute('cx', q.x); hDots[k].setAttribute('cy', q.y); p.y = Math.min(p.y, q.y); }
+      rows += '<div style="margin-top:2px"><i style="display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;background:' + s.color + '"></i><span class="tlc-tip-lbl-' + uid + '">' + s.name + '</span><span class="tlc-tip-val-' + uid + '">' + (q ? fmtFull(s.data[idx]) : 'N/A') + '</span></div>';
     });
     if (p.y === Infinity) p.y = baseY;  // gap in every series at this period
     cross.setAttribute('x1', p.x); cross.setAttribute('x2', p.x); cross.setAttribute('opacity', 1);
     tip.innerHTML = multi ? '<div class="tlc-tip-lbl-' + uid + '">' + labels[idx] + '</div>' + rows
-      : '<span class="tlc-tip-lbl-' + uid + '">' + labels[idx] + '</span><span class="tlc-tip-val-' + uid + '">' + (values[idx] === null ? '–' : fmtFull(values[idx])) + '</span>';
+      : '<span class="tlc-tip-lbl-' + uid + '">' + labels[idx] + '</span><span class="tlc-tip-val-' + uid + '">' + (values[idx] === null ? 'N/A' : fmtFull(values[idx])) + '</span>';
     tip.style.opacity = '1';
     var tw = tip.offsetWidth, th = tip.offsetHeight, tl = r.left + p.x - tw / 2, tt = r.top + p.y - th - 12;
     if (tl < 4) tl = 4; if (tl + tw > window.innerWidth - 4) tl = window.innerWidth - tw - 4; if (tt < 4) tt = r.top + p.y + 14;
@@ -705,8 +706,8 @@ return function() {
 var destroy = null, lastSig = null;
 function load() {
   var data = CONFIG.dataSource === 'grid' ? readGrid() : readConcat();
-  if (CONFIG.fillMissing === 'zero') {
-    var f = periodFill(data.rawX, data.cols ? data.colVals : data.raws, '0');
+  if (CONFIG.fillMissing !== 'none') {
+    var f = periodFill(data.rawX, data.cols ? data.colVals : data.raws, CONFIG.fillMissing === 'gap' ? '' : '0');  // '' = no value
     data.rawX = f.rawX; if (data.cols) data.colVals = f.cols; else data.raws = f.cols;
     if (f.warn) data.warn = (data.warn ? data.warn + ' | ' : '') + f.warn;
   }
