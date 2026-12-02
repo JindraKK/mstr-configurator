@@ -3,7 +3,7 @@
    ══════════════════════════════════════════════════════════════ */
 
 /* Shared MSTR grid reader — injected into elements that can read a grid visualization on the page
-   (Multi-Series Trend Chart, KPI Breakdown). Inside a template literal: escape backslashes twice. */
+   (Multi-Series Trend Chart, KPI Breakdown, Last Data Update Info …). Inside a template literal: escape backslashes twice. */
 var GRID_JS = `/* ── MSTR grid reader ─────────────────────────────────────────────
    Finds a grid visualization by its title (aria-label) and reads it from the DOM.
    MSTR cell classes r-cN are FORMAT indexes (each metric format gets its own N), so the
@@ -1820,7 +1820,7 @@ if (TRIGGER_PAGE_ID) { setInterval(checkUrl, URL_POLL_MS); checkUrl(); }
   id: 'last-data-update',
   name: 'Last Data Update Info',
   hasPreview: true,
-  effectDescription: 'Displays the most recent date for which data has been loaded, with a calendar icon and an engraved text effect. The label and the MSTR date value appear on two lines.',
+  effectDescription: 'Displays the most recent date for which data has been loaded, with a calendar icon and an engraved text effect. The label and the MSTR date value appear on two lines. The value can also come from a grid on the page (e.g. its last row).',
   groups: [
     { name: 'Text', open: true, fields: [
       { key: 'label',      label: 'Label (first line)',  type: 'text',   default: 'Last update' },
@@ -1828,6 +1828,15 @@ if (TRIGGER_PAGE_ID) { setInterval(checkUrl, URL_POLL_MS); checkUrl(); }
       { key: 'fontSize',   label: 'Font size (px)',      type: 'number', default: 18, min: 8, max: 72 },
       { key: 'fontWeight', label: 'Font weight',         type: 'select', default: '400', options: [{v:'300',l:'300 — Light'},{v:'400',l:'400 — Regular'},{v:'600',l:'600 — Semi-bold'},{v:'700',l:'700 — Bold'}] },
       { key: 'color',      label: 'Text color',          type: 'color',  default: '#DEDEDE' },
+    ]},
+    { name: 'Data source', open: true, fields: [
+      { key: 'dataSource',     label: 'Read value from',          type: 'select', default: 'field', options: [{v:'field',l:'MSTR attribute / metric (field below)'},{v:'grid',l:'Grid visualization on the page'}] },
+      { key: 'gridName',       label: 'Grid: title (aria-label)', type: 'text',   default: 'DS Customers' },
+      { key: 'gridColumn',     label: 'Grid: column (header name; empty = last attribute column)', type: 'text', default: 'Period Label' },
+      { key: 'gridRow',        label: 'Grid: row to use',         type: 'select', default: 'last', options: [{v:'last',l:'Last row'},{v:'first',l:'First row'},{v:'latest',l:'Highest value (2026-12, 2026-W40, 2026-12-31 …) — ignores grid sorting'}] },
+      { key: 'gridSkip',       label: 'Grid: go back by N rows (1 = leave out the newest period, e.g. not yet complete)', type: 'number', default: 0, min: 0, max: 100 },
+      { key: 'gridTotalLabel', label: 'Grid: skip rows labelled (Total row; empty = keep all)', type: 'text', default: 'Total' },
+      { key: 'gridHide',       label: 'Grid: hide it (stays on the page as data source)', type: 'boolean', default: false },
     ]},
     { name: 'Engraving effect', open: false, fields: [
       { key: 'surfaceScale',     label: 'Surface scale (negative = carved in)', type: 'number', default: -6,  min: -20, max: 20,  step: 0.5 },
@@ -1895,7 +1904,7 @@ if (TRIGGER_PAGE_ID) { setInterval(checkUrl, URL_POLL_MS); checkUrl(); }
   </div>
   <!-- [INPUT][DATA] Attribute or Metric — single date/time value, e.g. "Mon, 16 Jun 2026" -->
   <div class="engrave-text-INSTANCE">
-    <div class="engrave-line-INSTANCE" id="engrave-content-INSTANCE">${c.label}<br>{[${v.dateVar}]}</div>
+    <div class="engrave-line-INSTANCE" id="engrave-content-INSTANCE">${c.label}<br>${c.dataSource === 'grid' ? '<span class="engrave-value-INSTANCE"></span>' : '{[' + v.dateVar + ']}'}</div>
   </div>
 </div>
 <script>
@@ -1915,6 +1924,14 @@ if (TRIGGER_PAGE_ID) { setInterval(checkUrl, URL_POLL_MS); checkUrl(); }
     lightY:           ${c.lightY},
     lightZ:           ${c.lightZ},
     bumpBlur:         ${c.bumpBlur},
+    // value source: "field" = MSTR field in the HTML above, "grid" = grid on the page
+    dataSource:       ${JSON.stringify(c.dataSource)},
+    gridName:         ${JSON.stringify(c.gridName)},   // grid title (aria-label)
+    gridColumn:       ${JSON.stringify(c.gridColumn)},   // column header, "" = last attribute column
+    gridRow:          ${JSON.stringify(c.gridRow)},   // "last" | "first" | "latest" (highest value)
+    gridSkip:         ${c.gridSkip},   // go back by N rows
+    gridTotalLabel:   ${JSON.stringify(c.gridTotalLabel)},   // rows to skip
+    gridHide:         ${c.gridHide},
     tooltipText:      ${JSON.stringify(c.tooltipText)},
   };
   /* ═══════════════════════════════════════════════════════════════ */
@@ -1959,7 +1976,39 @@ if (TRIGGER_PAGE_ID) { setInterval(checkUrl, URL_POLL_MS); checkUrl(); }
     wrapEl.addEventListener('mousemove', function (e) { tooltip.style.left=(e.clientX+14)+'px'; tooltip.style.top=(e.clientY+14)+'px'; tooltip.style.opacity='1'; });
     wrapEl.addEventListener('mouseleave', function () { tooltip.style.opacity='0'; });
   }
-})();
+${c.dataSource === 'grid' ? `
+${GRID_JS}
+  /* returns { value, warn } */
+  function readGridValue() {
+    if (!window.mstrmojo) return { value: '2026-12', warn: '' };  // outside MSTR (configurator preview) → sample
+    var g = mstrGridRead(CONFIG.gridName, false, CONFIG.gridHide);
+    if (!g) return { value: '', warn: 'Grid "' + CONFIG.gridName + '" not found on this page \\u2014 check its title' };
+    if (g.warn) return { value: '', warn: g.warn };
+    var attrCols = g.attrCols || [], want = String(CONFIG.gridColumn || '').trim();
+    var ai = want ? mstrGridCol(attrCols, want) : attrCols.length - 1, mi = want && ai < 0 ? mstrGridCol(g.cols, want) : -1;
+    if (ai < 0 && mi < 0) return { value: '', warn: 'Column "' + want + '" not in grid "' + CONFIG.gridName + '" (has: ' + attrCols.concat(g.cols).join(', ') + ')' };
+    var tot = String(CONFIG.gridTotalLabel || '').trim().toLowerCase(), list = [];
+    g.rows.forEach(function (r) {
+      if (tot && r.attrs.some(function (x) { return (x || '').toLowerCase() === tot; })) return;
+      var val = ai >= 0 ? r.attrs[ai] : r.vals[mi];
+      if (val) list.push(val);
+    });
+    if (CONFIG.gridRow === 'latest') {
+      list = list.filter(function (x, k) { return list.indexOf(x) === k; });
+      list.sort(function (x, y) { return x.localeCompare(y, undefined, { numeric: true }); });
+    }
+    if (CONFIG.gridRow !== 'first') list.reverse();
+    var res = list[CONFIG.gridSkip];
+    return res ? { value: res, warn: '' } : { value: '', warn: 'Grid "' + CONFIG.gridName + '" has no value for the chosen row' };
+  }
+  function renderGridValue() {
+    var res = readGridValue(), valEl = document.querySelector('.engrave-value-' + uid);
+    if (valEl) valEl.textContent = res.value || '\\u2014';
+    tooltip.textContent = res.warn || CONFIG.tooltipText;  // the reason for a missing value is shown on hover
+  }
+  renderGridValue();
+  if (window.mstrmojo) mstrGridWatch(renderGridValue, 'engrave-wrap-' + uid);
+` : ''}})();
 <\/script>
 </body>
 </html>`;

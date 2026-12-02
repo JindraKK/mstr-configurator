@@ -185,6 +185,7 @@ function sentinelPass(el, L, Lmap, src, S) {
       });
       if (se < 0) return;
       raw = src.slice(Lmap[vs], Lmap[se]).replace(/\s+/g, ' ').trim();   // the formatter re-indents raw HTML values; collapsing keeps it rendering-equivalent
+      if (o.form === 'mstr' && raw.indexOf('INSTANCE') >= 0) return;   // template HTML, not a field (value comes from a grid)
       if (o.form === 'mstr') { var mm = raw.match(/^\{\[([\s\S]*)\]\}$/); raw = mm ? mm[1].trim() : (raw ? decodeEntities(raw) : ''); }
       else raw = decodeEntities(raw);
       endN = se;

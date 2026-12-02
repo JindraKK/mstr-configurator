@@ -1,203 +1,125 @@
-<!-- SVG contains ONLY the filter definition, no text -->
-<svg width="0" height="0" style="position:absolute">
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style id="engrave-style-INSTANCE">
+  .engrave-wrap-INSTANCE {
+    width:100%; height:100%; display:flex; flex-direction:row-reverse;
+    align-items:center; justify-content:flex-start; gap:16px;
+    box-sizing:border-box; padding:8px 8px;
+    background:transparent;
+  }
+  .engrave-icon-INSTANCE { flex-shrink:0; display:flex; align-items:center; opacity:0.7; }
+  .engrave-text-INSTANCE { display:flex; flex-direction:column; align-items:flex-end; justify-content:center; }
+  .engrave-line-INSTANCE {
+    filter:url(#engrave-filter-INSTANCE);
+    line-height:1.7; font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;
+    font-size:18px; font-weight:400; color:#DEDEDE; text-align:right;
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" id="engrave-svg-INSTANCE">
   <defs>
-    <filter id="engrave-filter-INSTANCE" x="-10%" y="-30%" width="120%" height="160%"
-            color-interpolation-filters="sRGB">
-      <feGaussianBlur in="SourceAlpha" stdDeviation="1.5" result="bump" />
-      <feSpecularLighting in="bump" surfaceScale="-6"
-                          specularConstant="2.2" specularExponent="22"
-                          lighting-color="white" result="specular">
-        <fePointLight x="50" y="-80" z="60" />
+    <filter id="engrave-filter-INSTANCE" x="-10%" y="-30%" width="120%" height="160%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="1.5" result="bump"/>
+      <feSpecularLighting in="bump" surfaceScale="-6" specularConstant="2.2" specularExponent="22" lighting-color="white" result="specular">
+        <fePointLight x="50" y="-80" z="60"/>
       </feSpecularLighting>
-      <feComposite in="specular" in2="SourceAlpha" operator="in" result="specularClipped" />
-      <feBlend in="SourceGraphic" in2="specularClipped" mode="screen" result="blended" />
-      <feGaussianBlur in="SourceAlpha" stdDeviation="1" result="shadowBlur" />
-      <feOffset in="shadowBlur" dx="1" dy="2" result="shadowOffset" />
-      <feFlood flood-color="rgba(0,0,0,0.95)" result="shadowColor" />
-      <feComposite in="shadowColor" in2="shadowOffset" operator="in" result="shadow" />
-      <feMerge>
-        <feMergeNode in="shadow" />
-        <feMergeNode in="blended" />
-      </feMerge>
+      <feComposite in="specular" in2="SourceAlpha" operator="in" result="specularClipped"/>
+      <feBlend in="SourceGraphic" in2="specularClipped" mode="screen" result="blended"/>
+      <feGaussianBlur in="SourceAlpha" stdDeviation="1" result="shadowBlur"/>
+      <feOffset in="shadowBlur" dx="1" dy="2" result="shadowOffset"/>
+      <feFlood flood-color="rgba(0,0,0,0.95)" result="shadowColor"/>
+      <feComposite in="shadowColor" in2="shadowOffset" operator="in" result="shadow"/>
+      <feMerge><feMergeNode in="shadow"/><feMergeNode in="blended"/></feMerge>
     </filter>
   </defs>
 </svg>
-
 <div class="engrave-wrap-INSTANCE">
-
-  <!-- Calendar icon on the left -->
   <div class="engrave-icon-INSTANCE">
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="40" height="40"
-         fill="none" stroke="#DEDEDE" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="#DEDEDE" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
       <line x1="16" y1="2" x2="16" y2="6"/>
       <line x1="8" y1="2" x2="8" y2="6"/>
       <line x1="3" y1="10" x2="21" y2="10"/>
     </svg>
   </div>
-
   <!-- [INPUT][DATA] Attribute or Metric — single date/time value, e.g. "Mon, 16 Jun 2026" -->
   <div class="engrave-text-INSTANCE">
     <div class="engrave-line-INSTANCE" id="engrave-content-INSTANCE">Last update<br>{[Timeinterval with Name - Last Complete]}</div>
   </div>
-
 </div>
-
-<style id="engrave-style-INSTANCE">
-  .engrave-wrap-INSTANCE {
-    width: 100%;
-    height: 100%;
-    display: flex;
-    flex-direction: row-reverse;
-    align-items: center;
-    justify-content: flex-start;
-    gap: 16px;
-    box-sizing: border-box;
-    padding: 8px 8px;
-    background: transparent;
-  }
-
-  /* Left-side calendar icon */
-  .engrave-icon-INSTANCE {
-    flex-shrink: 0;
-    display: flex;
-    align-items: center;
-    opacity: 0.7;
-  }
-
-  /* Right-side text block — vertically centered, horizontally right-aligned */
-  .engrave-text-INSTANCE {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    justify-content: center;
-  }
-
-  .engrave-line-INSTANCE {
-    filter: url(#engrave-filter-INSTANCE);
-    line-height: 1.7;
-    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-    font-size: 18px;
-    font-weight: 400;
-    color: #DEDEDE;
-    text-align: right;
-  }
-</style>
-
 <script>
 (function () {
   /* ═══════════════════════════════════════════════════════════════
      CONFIGURATION — edit values below
      ═══════════════════════════════════════════════════════════════ */
   var CONFIG = {
-    fontFamily:  "Tahoma, Geneva, Verdana, sans-serif",
-    fontSize:    "18px",
-    fontWeight:  "400",
-    color:       "#DEDEDE",
-
-    // Engraving — negative surfaceScale = carved in
+    fontFamily:       "Tahoma, Geneva, Verdana, sans-serif",
+    fontSize:         "18px",
+    fontWeight:       "400",
+    color:            "#DEDEDE",
     surfaceScale:     -6,
-    specularConstant:  2.2,
-    specularExponent:  22,
-    lightX:            50,
+    specularConstant: 2.2,
+    specularExponent: 22,
+    lightX:           50,
     lightY:           -80,
-    lightZ:            60,
-    bumpBlur:          1.5
+    lightZ:           60,
+    bumpBlur:         1.5,
+    // value source: "field" = MSTR field in the HTML above, "grid" = grid on the page
+    dataSource:       "field",
+    gridName:         "DS Customers",   // grid title (aria-label)
+    gridColumn:       "Period Label",   // column header, "" = last attribute column
+    gridRow:          "last",   // "last" | "first" | "latest" (highest value)
+    gridSkip:         0,   // go back by N rows
+    gridTotalLabel:   "Total",   // rows to skip
+    gridHide:         false,
+    tooltipText:      "Shows the most recent date for which data has been loaded into the dashboard.",
   };
   /* ═══════════════════════════════════════════════════════════════ */
 
   var uid = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 
-  // Replace INSTANCE in style block
   var styleEl = document.getElementById('engrave-style-INSTANCE');
-  if (styleEl) {
-    styleEl.id = 'engrave-style-' + uid;
-    styleEl.textContent = styleEl.textContent.split('INSTANCE').join(uid);
-  }
+  if (styleEl) { styleEl.id = 'engrave-style-' + uid; styleEl.textContent = styleEl.textContent.split('INSTANCE').join(uid); }
 
-  // Replace INSTANCE in SVG filter, then apply CONFIG values
-  var svgEl = document.querySelector('svg');
+  var svgEl = document.getElementById('engrave-svg-INSTANCE');
   if (svgEl) {
+    svgEl.id = 'engrave-svg-' + uid;
     svgEl.innerHTML = svgEl.innerHTML.split('INSTANCE').join(uid);
-
     var filterEl = svgEl.querySelector('filter');
     if (filterEl) {
       var spec = filterEl.querySelector('feSpecularLighting');
-      if (spec) {
-        spec.setAttribute('surfaceScale',     CONFIG.surfaceScale);
-        spec.setAttribute('specularConstant', CONFIG.specularConstant);
-        spec.setAttribute('specularExponent', CONFIG.specularExponent);
-      }
+      if (spec) { spec.setAttribute('surfaceScale', CONFIG.surfaceScale); spec.setAttribute('specularConstant', CONFIG.specularConstant); spec.setAttribute('specularExponent', CONFIG.specularExponent); }
       var light = filterEl.querySelector('fePointLight');
-      if (light) {
-        light.setAttribute('x', CONFIG.lightX);
-        light.setAttribute('y', CONFIG.lightY);
-        light.setAttribute('z', CONFIG.lightZ);
-      }
+      if (light) { light.setAttribute('x', CONFIG.lightX); light.setAttribute('y', CONFIG.lightY); light.setAttribute('z', CONFIG.lightZ); }
       var firstBlur = filterEl.querySelector('feGaussianBlur');
       if (firstBlur) firstBlur.setAttribute('stdDeviation', CONFIG.bumpBlur);
     }
   }
 
-  // Replace INSTANCE in all element class names and ids
-  document.querySelectorAll('[class*="INSTANCE"]').forEach(function (el) {
-    el.className = el.className.split('INSTANCE').join(uid);
-  });
-  document.querySelectorAll('[id*="INSTANCE"]').forEach(function (el) {
-    el.id = el.id.split('INSTANCE').join(uid);
-  });
+  document.querySelectorAll('[class*="INSTANCE"]').forEach(function (el) { el.className = el.className.split('INSTANCE').join(uid); });
+  document.querySelectorAll('[id*="INSTANCE"]').forEach(function (el) { el.id = el.id.split('INSTANCE').join(uid); });
 
-  // Render text via innerHTML so any <br> (from the fixed text or the
-  // MSTR metric value) actually breaks the line instead of printing literally
-  var contentEl = document.getElementById('engrave-content-' + uid);
-  if (contentEl) {
-    contentEl.innerHTML = contentEl.innerHTML;
-  }
-
-  // Apply CONFIG styles
-  var lines = document.querySelectorAll('.engrave-line-' + uid);
-  lines.forEach(function (el) {
+  document.querySelectorAll('.engrave-line-' + uid).forEach(function (el) {
     el.style.fontFamily = CONFIG.fontFamily;
     el.style.fontSize   = CONFIG.fontSize;
     el.style.fontWeight = CONFIG.fontWeight;
     el.style.color      = CONFIG.color;
   });
 
-  // Informational tooltip on mouseover
-  var tooltipText = "Shows the most recent date for which data has been loaded into the dashboard.";
-
   var tooltip = document.createElement('div');
-  tooltip.id = 'engrave-tooltip-' + uid;
-  tooltip.textContent = tooltipText;
-  tooltip.style.cssText = [
-    'position:fixed',
-    'background:rgba(30,30,30,0.92)',
-    'color:#DEDEDE',
-    'font-family:Segoe UI,Tahoma,sans-serif',
-    'font-size:12px',
-    'padding:7px 11px',
-    'border-radius:4px',
-    'pointer-events:none',
-    'opacity:0',
-    'transition:opacity 0.15s ease',
-    'z-index:9999',
-    'max-width:260px',
-    'line-height:1.5',
-    'box-shadow:0 2px 8px rgba(0,0,0,0.5)'
-  ].join(';');
+  tooltip.style.cssText = 'position:fixed;background:rgba(30,30,30,0.92);color:#DEDEDE;font-family:Segoe UI,Tahoma,sans-serif;font-size:12px;padding:7px 11px;border-radius:4px;pointer-events:none;opacity:0;transition:opacity 0.15s ease;z-index:9999;max-width:260px;line-height:1.5;box-shadow:0 2px 8px rgba(0,0,0,0.5);';
+  tooltip.textContent = CONFIG.tooltipText;
   document.body.appendChild(tooltip);
 
   var wrapEl = document.querySelector('.engrave-wrap-' + uid);
   if (wrapEl) {
-    wrapEl.addEventListener('mousemove', function (e) {
-      tooltip.style.left = (e.clientX + 14) + 'px';
-      tooltip.style.top  = (e.clientY + 14) + 'px';
-      tooltip.style.opacity = '1';
-    });
-    wrapEl.addEventListener('mouseleave', function () {
-      tooltip.style.opacity = '0';
-    });
+    wrapEl.addEventListener('mousemove', function (e) { tooltip.style.left=(e.clientX+14)+'px'; tooltip.style.top=(e.clientY+14)+'px'; tooltip.style.opacity='1'; });
+    wrapEl.addEventListener('mouseleave', function () { tooltip.style.opacity='0'; });
   }
-
 })();
 </script>
+</body>
+</html>
