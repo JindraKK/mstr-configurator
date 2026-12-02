@@ -1154,7 +1154,7 @@ ${panelsDef}
       { key: 'searchBoxBorder',    label: 'Search box border',       type: 'color', default: '#35383A' },
       { key: 'checkboxBg',         label: 'Checkbox / radio background',type: 'color', default: '#313131' },
       { key: 'checkboxBorder',     label: 'Checkbox / radio border',    type: 'color', default: '#35383A' },
-      { key: 'checkboxCheckedBg',  label: 'Checked fill',             type: 'color', default: '#4A9EBF' },
+      { key: 'checkboxCheckedBg',  label: 'Checked fill',             type: 'color', default: '#E20074' },
       { key: 'checkboxHoverBorder',label: 'Hover border',            type: 'color', default: '#505456' },
       { key: 'searchHighlight',    label: 'Search highlight color',  type: 'color', default: '#E0A030' },
       { key: 'inputTextColor',     label: 'Input text color',        type: 'color', default: '#FFFFFF' },
