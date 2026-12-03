@@ -1,786 +1,510 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<meta charset="UTF-8">
 <style id="style-INSTANCE">
-
-  /* ============================================================
-     KPI BOX — MicroStrategy HTML Container
-     All styles scoped via INSTANCE placeholder (replaced at runtime)
-     NO generic selectors (*, html, body) — MSTR-safe
-     ============================================================ */
-
-  /* ── Main card ──────────────────────────────────────────────── */
-  .kpi-card-INSTANCE {
-    background: #16161E;
-    border-radius: 8px;
-    border: 1px solid #393D52;
-    padding: 12px 14px 10px 14px;
-    font-family: Tahoma, Arial, sans-serif;
-    color: #fff;
-    position: absolute;
-    top: 5px;
-    left: 5px;
-    right: 5px;
-    bottom: 5px;
-    width: auto;
-    height: auto;
-    box-sizing: border-box;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    min-height: 0;
-    /* Hover glow — soft light shadow on dark background */
-    transition: box-shadow 0.3s ease;
-  }
-  .kpi-card-INSTANCE:hover {
-    box-shadow: 0 0 14px 3px rgba(255, 255, 255, 0.18);
-  }
-
-  /* ── Header row (title + category icon) ─────────────────────── */
-  .kpi-header-INSTANCE {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 4px;
-    flex-shrink: 0;
-  }
-  .kpi-title-INSTANCE {
-    font-size: 11px;
-    color: #919FB4;
-    letter-spacing: 1.2px;
-    text-transform: uppercase;
-    font-weight: 600;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  /* ── Category icon (top-right, decorative) ──────────────────── */
-  .kpi-cat-icon-INSTANCE {
-    width: 24px;
-    height: 24px;
-    flex-shrink: 0;
-    color: #919FB4;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    opacity: 0.7;
-  }
-
-  /* ── Value row ──────────────────────────────────────────────── */
-  .kpi-value-row-INSTANCE {
-    display: flex;
-    align-items: baseline;
-    gap: 10px;
-    margin-bottom: 10px;
-    flex-shrink: 0;
-  }
-  .kpi-value-INSTANCE {
-    font-size: 34px;
-    font-weight: bold;
-    color: #F4F4F4;
-    line-height: 1.1;
-  }
-  .kpi-change-INSTANCE {
-    font-size: 13px;
-    font-weight: 600;
-  }
-  .kpi-change-pos-INSTANCE { color: #0A769C; }
-  .kpi-change-neg-INSTANCE { color: #666699; }
-  .kpi-change-flat-INSTANCE { color: #8A9BB0; }
-
-  /* ── Sparkline area ─────────────────────────────────────────── */
-  .kpi-sparkline-INSTANCE {
-    flex: 1;
-    min-height: 0;
-    position: relative;
-    margin: 0 10px;
-    overflow: hidden;
-  }
-
-  /* ── Sparkline bar hover tooltip ────────────────────────────── */
-  .kpi-spark-tip-INSTANCE {
-    position: fixed;
-    background: #151E2B;
-    border: 1px solid rgba(74,158,191,0.3);
-    border-radius: 5px;
-    padding: 5px 9px;
-    font-family: Tahoma, Arial, sans-serif;
-    font-size: 11px;
-    color: #DEDEDE;
-    white-space: nowrap;
-    pointer-events: none;
-    opacity: 0;
-    transition: opacity 0.15s ease;
-    z-index: 10000;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.4);
-  }
-  .kpi-spark-tip-val-INSTANCE {
-    font-weight: bold;
-    color: #FFFFFF;
-  }
-  .kpi-spark-tip-lbl-INSTANCE {
-    color: #8A9BB0;
-    margin-right: 6px;
-  }
-
-  /* ── Status row (bottom: info icon + status text) ───────────── */
-  .kpi-status-row-INSTANCE {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 0 10px;
-    padding-top: 6px;
-    flex-shrink: 0;
-  }
-
-  /* ── Full-width divider above status row ────────────────────── */
-  .kpi-divider-INSTANCE {
-    border-top: 1px solid rgba(255,255,255,0.08);
-    margin-top: 6px;
-    flex-shrink: 0;
-  }
-  .kpi-status-text-INSTANCE {
-    font-size: 11px;
-    color: #919FB4;
-    line-height: 1.3;
-    flex: 1;
-  }
-
-  /* ── Info icon button (bottom-left or top-right, clickable) ─── */
-  .kpi-info-btn-INSTANCE {
-    width: 18px;
-    height: 18px;
-    border-radius: 50%;
-    background: transparent;
-    color: #A7C4E5;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: color 0.2s ease, box-shadow 0.2s ease;
-    user-select: none;
-    padding: 0;
-    box-sizing: border-box;
-    flex-shrink: 0;
-  }
-  .kpi-info-btn-INSTANCE:hover {
-    color: #D0E6F7;
-    box-shadow: 0 0 8px 2px rgba(74,158,187,0.45);
-  }
-  .kpi-info-btn-INSTANCE.kpi-info-active-INSTANCE {
-    color: #7EB3D8;
-    box-shadow: 0 0 8px 2px rgba(36,219,201,0.45);
-  }
-
+/* ═══════════════════════════════════════════════════════════════
+   KPI BOX — MicroStrategy HTML Container
+   Styles are scoped via INSTANCE placeholder (replaced at runtime).
+   ═══════════════════════════════════════════════════════════════ */
+.kpi-card-INSTANCE {
+border-radius: 8px;
+padding: 12px 14px 10px 14px;
+font-family: Tahoma, Arial, sans-serif;
+color: #fff;
+position: absolute;
+top: 5px; left: 5px; right: 5px; bottom: 5px;
+width: auto; height: auto;
+box-sizing: border-box;
+display: flex; flex-direction: column;
+overflow: hidden; min-height: 0;
+transition: box-shadow 0.3s ease;
+}
+.kpi-card-INSTANCE:hover { box-shadow: 0 0 14px 3px rgba(255,255,255,0.18); }
+.kpi-header-INSTANCE { display:flex; align-items:center; justify-content:space-between; margin-bottom:4px; flex-shrink:0; }
+.kpi-title-INSTANCE { letter-spacing:1.2px; text-transform:uppercase; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.kpi-cat-icon-INSTANCE { width:24px; height:24px; flex-shrink:0; color:#919FB4; display:flex; align-items:center; justify-content:center; opacity:0.7; }
+.kpi-value-row-INSTANCE { display:flex; align-items:baseline; gap:10px; margin-bottom:10px; flex-shrink:0; }
+.kpi-value-INSTANCE { white-space:nowrap; font-weight:bold; line-height:1.1; }
+.kpi-side-INSTANCE { font-size:13px; white-space:nowrap; }
+.kpi-side-right-INSTANCE { margin-left:auto; }
+.kpi-marker-INSTANCE { width:0.95em; height:0.95em; flex-shrink:0; margin-right:8px; }
+.kpi-warn-INSTANCE { font-size:11px; color:#D9A441; line-height:1.3; overflow-wrap:anywhere; flex-shrink:0; }
+.kpi-change-INSTANCE { font-weight:600; }
+.kpi-change-pos-INSTANCE { color:#0A769C; }
+.kpi-change-neg-INSTANCE { color:#666699; }
+.kpi-change-flat-INSTANCE { color:#8A9BB0; }
+.kpi-sparkline-INSTANCE { flex:1; min-height:0; position:relative; margin:0 10px; overflow:hidden; }
+.kpi-spark-tip-INSTANCE { position:fixed; background:#151E2B; border:1px solid rgba(74,158,191,0.3); border-radius:5px; padding:5px 9px; font-family:Tahoma,Arial,sans-serif; font-size:11px; color:#DEDEDE; white-space:nowrap; pointer-events:none; opacity:0; transition:opacity 0.15s ease; z-index:10000; box-shadow:0 4px 12px rgba(0,0,0,0.4); }
+.kpi-spark-tip-val-INSTANCE { font-weight:bold; color:#FFFFFF; }
+.kpi-spark-tip-lbl-INSTANCE { color:#8A9BB0; margin-right:6px; }
+.kpi-status-row-INSTANCE { display:flex; align-items:center; gap:8px; margin:0 10px; padding-top:6px; flex-shrink:0; }
+.kpi-divider-INSTANCE { border-top:1px solid rgba(255,255,255,0.08); margin-top:6px; flex-shrink:0; }
+.kpi-status-text-INSTANCE { font-size:11px; color:#919FB4; line-height:1.3; flex:1; }
+.kpi-info-btn-INSTANCE { width:18px; height:18px; border-radius:50%; background:transparent; color:#A7C4E5; cursor:pointer; display:flex; align-items:center; justify-content:center; transition:color 0.2s ease,box-shadow 0.2s ease; user-select:none; padding:0; box-sizing:border-box; flex-shrink:0; }
+.kpi-info-btn-INSTANCE:hover { color:#D0E6F7; box-shadow:0 0 8px 2px rgba(74,158,187,0.45); }
+.kpi-info-btn-INSTANCE.kpi-info-active-INSTANCE { color:#7EB3D8; box-shadow:0 0 8px 2px rgba(36,219,201,0.45); }
 </style>
 </head>
 <body>
-
-<!-- ═══════════════════════════════════════════════════════════════
-     MSTR DATA SOURCES
-     To change the data fed into this KPI box, replace the
-     {[VariableName]} placeholders below. These MUST stay in HTML
-     markup (MSTR replaces them before JS runs).
-     Separator between values is configured in CONFIG.separator.
-     ═══════════════════════════════════════════════════════════════ -->
-
-<!-- [INPUT][DATA] Metric — Y-axis values, separator-delimited numbers, e.g. "12.3;11.8;13.0" -->
+<!-- [INPUT][DATA] Metric — Y-axis sparkline values (separator-joined numbers), e.g. "72;75;80" -->
 <span id="mstr-data-y-INSTANCE" style="display:none">{[Overall Service Health Index Concat - Linear TV, Is Last Twenty Complete]}</span>
-
-<!-- [INPUT][DATA] Attribute — X-axis labels, separator-delimited strings, e.g. "Jan;Feb;Mar" -->
+<!-- [INPUT][DATA] Attribute — X-axis time labels (separator-joined strings), e.g. "W1;W2;W3" -->
 <span id="mstr-data-x-INSTANCE" style="display:none">{[Timeinterval Concat - Is Complete]}</span>
-
-<!-- [INPUT][DATA] Attribute — status text, single string, e.g. "Stable" -->
+<!-- [INPUT][DATA] Metric or Attribute — status/reason text shown in status row and popup section -->
 <span id="mstr-data-status-INSTANCE" style="display:none">{[Overall Service Health Index Info - Linear TV, Is Last Complete]}</span>
-
-<!-- ═══════════════════════════════════════════════════════════════ -->
-
+<!-- [INPUT] Text before the change — plain text, MSTR field or [[Grid column]] -->
+<span id="mstr-data-extra-INSTANCE" style="display:none"></span>
 <div id="kpi-root-INSTANCE"></div>
-
 <script>
 (function() {
+/* ═══════════════════════════════════════════════════════════════
+   CONFIGURATION — edit values below
+   ═══════════════════════════════════════════════════════════════ */
+var CONFIG = {
+  title:          "Overall Index",
+  valueDecimals:  1,
+  valueIsPercent: false,   // true = multiply by 100 and append %
+  thousandSep:    "",   // "" = none, " " = space, "," etc.
+  changeDecimals: 1,
+  separator:      ";",
+  dataSource:     "concat",   // 'concat' | 'grid'
+  gridName:       "Visualization 1",
+  gridColumn:     "",
+  gridRowAttr:    "",
+  gridRowValue:   "",
+  gridTotalLabel: "Total",
+  gridEmptyZero:  true,
+  gridHide:       false,
+  markerStyle:    "none",   // 'none' | 'square' | 'dot'
+  markerColor:    "#FF7F27",
+  titleColor:     "#919FB4",
+  titleFontSize:  11,
+  valueColor:     "#F4F4F4",
+  valueFontSize:  34,
+  bgColor:        "#16161E",
+  bgTransparent:  false,
+  borderShow:     true,
+  borderColor:    "#393D52",
+  changeMode:     "percent",   // 'percent' | 'abs' | 'none'
+  changeLag:      1,
+  changeArrow:    true,
+  changePosition: "next",   // 'next' | 'right'
+  changeColoring: "direction",   // 'direction' | 'single'
+  changeColor:    "#DEDEDE",
+  extraColor:     "#A0A0A0",
+  chartType:      "bars",   // 'bars' | 'line'
+  lineColor:      "#FF7F27",
+  lineWidth:      2.5,
+  smooth:         true,
+  lineGlow:       true,
+  areaFill:       false,
+  lineFromZero:   false,
+  iconShow:       true,
+  iconSvg:        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 -960 960 960\" width=\"100%\" height=\"100%\" fill=\"currentColor\"><path d=\"M120-425v-355q0-24 18-42t42-18h270v415H120Zm270-60Zm120-355h270q24 0 42 18t18 42v185H510v-245Zm0 720v-415h330v355q0 24-18 42t-42 18H510ZM120-365h330v245H180q-24 0-42-18t-18-42v-185Zm270 60Zm180-350Zm0 180Zm-390-10h210v-295H180v295Zm390-170h210v-125H570v125Zm0 180v295h210v-295H570ZM180-305v125h210v-125H180Z\"/></svg>",
+  barColorDefault: "#3E112F",
+  barColorLast:    "#E20074",
+  barRadius:       1,
+  barGap:          3,
+  statusShow:      false,
+  statusTextShow:  true,
+  infoShow:        true,
+  infoPosition:    "top-right",
+popup: {
+width: "400px",
+titleIcon: "",
+title: "OVERALL INDEX",
+titleColor: "#FAD47F",
+titleFont: "Tahoma, Arial, sans-serif",
+titleSize: "13px",
+bodyHtml: "Combining <strong>width of engagement</strong> (50%), <strong>depth of engagement</strong> (25%) and <strong>retention</strong> (25%) weighted scores.<br><br>Scaled to 100 = baseline; higher values indicate better performance.",
+bodyFont: "Tahoma, Arial, sans-serif",
+bodySize: "12px",
+bodyColor: "#DEDEDE",
+divider: false,
+sectionShow: false,
+sectionTitle: "Reason for actual status",
+sectionTitleColor: "#C9A227",
+sectionTitleSize: "12px",
+sectionHtml: '<span style="font-family:monospace;font-size:11px;color:#9AABB8;white-space:pre-wrap;">{VALUE}</span>',
+linkShow: true,
+linkText: "Detail View →",
+linkTooltip: "See detail KPI behind the Overall Index",
+linkTargetText: "Link - Overall Index - Linear TV",
+linkColor: "#4a9ebb",
+linkHoverColor: "#7ec8e3",
+},
+};
+/* ═══════════════════════════════════════════════════════════════ */
+var uid = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+var styleEl = document.getElementById('style-INSTANCE');
+if (styleEl) { styleEl.id = 'style-' + uid; styleEl.textContent = styleEl.textContent.split('INSTANCE').join(uid); }
+['mstr-data-y-INSTANCE','mstr-data-x-INSTANCE','mstr-data-status-INSTANCE','mstr-data-extra-INSTANCE'].forEach(function(id) { var el = document.getElementById(id); if (el) el.id = el.id.split('INSTANCE').join(uid); });
+var rootEl = document.getElementById('kpi-root-INSTANCE');
+if (rootEl) rootEl.id = 'kpi-root-' + uid;
+var rawValues = (document.getElementById('mstr-data-y-' + uid) || {}).textContent || '';
+var rawLabels = (document.getElementById('mstr-data-x-' + uid) || {}).textContent || '';
+var statusText = (document.getElementById('mstr-data-status-' + uid) || {}).textContent || '';
+var extraText = ((document.getElementById('mstr-data-extra-' + uid) || {}).textContent || '').trim();
 
-  /* ═══════════════════════════════════════════════════════════════
-     CONFIGURATION — edit values below
-     ═══════════════════════════════════════════════════════════════ */
-  var CONFIG = {
-
-    // ── Card appearance ────────────────────────────────────────
-    // [INPUT][TITLE]
-    title:          "Overall Index",   // KPI title (uppercase)
-    valueDecimals:  1,                        // decimal places for main value
-    valueIsPercent: false,                    // if true, multiply by 100 and append %
-    changeDecimals: 1,                        // decimal places for % change
-    separator:      ";",                      // delimiter in MSTR concat strings
-    thousandSep:    "",                       // thousands separator ("" to disable, " " for space, "," etc.)
-
-    // ── Category icon (top-right, decorative) ──────────────────
-    // Paste inline SVG here. Use currentColor for fills/strokes
-    // so the icon inherits the CSS color. Set to "" to hide.
-    // [INPUT][ICON]
-    iconShow:   true,             // show/hide category icon (top-right)
-    iconSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -960 960 960" width="100%" height="100%" fill="currentColor"><path d="M120-425v-355q0-24 18-42t42-18h270v415H120Zm270-60Zm120-355h270q24 0 42 18t18 42v185H510v-245Zm0 720v-415h330v355q0 24-18 42t-42 18H510ZM120-365h330v245H180q-24 0-42-18t-18-42v-185Zm270 60Zm180-350Zm0 180Zm-390-10h210v-295H180v295Zm390-170h210v-125H570v125Zm0 180v295h210v-295H570ZM180-305v125h210v-125H180Z"/></svg>',
-
-    // ── Sparkline ──────────────────────────────────────────────
-    barColorDefault: "#3E112F",   // normal bar color
-    barColorLast:    "#E20074",   // highlighted last bar
-    barRadius:       1,           // bar corner radius (px)
-    barGap:          3,           // gap between bars (px)
-
-    // ── Status row (bottom) ────────────────────────────────────
-    statusShow:     false,        // show/hide entire bottom row (divider + "i" + text)
-    statusTextShow: true,         // show/hide status text inside the bottom row
-    infoShow:       true,         // show/hide the "i" icon
-    infoPosition:   "top-right",  // "bottom-left" | "top-right"
-
-    // ── Info popup ─────────────────────────────────────────────
-    popup: {
-      width: "400px",
-      // ── Header ─────────────────────────────────────────────
-      titleIcon:  "",
-      title:      "OVERALL INDEX",
-      titleColor: "#FAD47F",
-      titleFont:  "Tahoma, Arial, sans-serif",
-      titleSize:  "13px",
-      // ── Body ───────────────────────────────────────────────
-      bodyHtml: [
-        'Combining <strong>width of engagement</strong> (50%), ',
-        '<strong>depth of engagement (duration)</strong> (25%) ',
-        'and <strong>retention</strong> (25%) weighted scores.',
-        '<br><br>',
-        'Scaled to 100 = baseline; higher values indicate better performance.',
-      ].join(''),
-      bodyFont:  "Tahoma, Arial, sans-serif",
-      bodySize:  "12px",
-      bodyColor: "#DEDEDE",
-      // ── Divider ────────────────────────────────────────────
-      divider: false,
-      // ── Secondary section ──────────────────────────────────
-      sectionShow:       false,
-      sectionTitle:      "Reason for actual status",
-      sectionTitleColor: "#C9A227",
-      sectionTitleSize:  "12px",
-      sectionHtml: '<span style="font-family:monospace;font-size:11px;color:#9AABB8;white-space:pre-wrap;">{VALUE}</span>',
-      // ── Link ───────────────────────────────────────────────
-      linkShow:       true,
-      linkText:       "Detail View →",
-      linkTooltip:    "See detail KPI behind the Overall Index",
-      linkTargetText: "Link - Overall Index - Linear TV",  // exact innerText of hidden MSTR hasLink element
-      linkColor:      "#4a9ebb",
-      linkHoverColor: "#7ec8e3",
-    },
-  };
-
-  /* ══════════════════════════════════════════════════════════════
-     INSTANCE ISOLATION — unique ID per container copy
-     ══════════════════════════════════════════════════════════════ */
-  var uid = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-
-  // Rewrite <style> block
-  var styleEl = document.getElementById('style-INSTANCE');
-  if (styleEl) {
-    styleEl.id = 'style-' + uid;
-    styleEl.textContent = styleEl.textContent.split('INSTANCE').join(uid);
+/* ── Data: concat spans or a grid → { values, labels, rows (grid rows, null = no row), warn } ── */
+/* ── MSTR grid reader ─────────────────────────────────────────────
+   Finds a grid visualization by its title (aria-label) and reads it from the DOM.
+   MSTR cell classes r-cN are FORMAT indexes (each metric format gets its own N), so the
+   structure is used instead: metric count from the grid model (gsi.mx), then in each row
+   the last M cells = metric values and the cell before them = last attribute (label). */
+function mstrGridFind(name) {
+  var boxes = document.querySelectorAll('.mstrmojo-VIBox[aria-label]'), k;
+  for (k = 0; k < boxes.length; k++) if (boxes[k].getAttribute('aria-label') === name) return boxes[k];
+  for (k = 0; k < boxes.length; k++) if (boxes[k].getAttribute('aria-label').indexOf(name) === 0) return boxes[k];
+  return null;
+}
+var mstrGridW = null;
+function mstrGridModel(box) {
+  var all = window.mstrmojo && window.mstrmojo.all;
+  if (mstrGridW && mstrGridW.gridData && mstrGridW.domNode && box.contains(mstrGridW.domNode)) return mstrGridW.gridData;
+  mstrGridW = null;
+  if (!all) return null;
+  for (var id in all) { var w = all[id]; if (w && w.gridData && w.domNode && box.contains(w.domNode)) { mstrGridW = w; return w.gridData; } }
+  return null;
+}
+/* returns { cols: [metric column headers], attrCols: [attribute column headers], rows: [{ label, attrs: [], vals: [] }], warn }
+   — or null when the grid is not on the page. attrs = one value per attribute column; merged (row-spanned) cells
+   are carried down from the row above, a col-spanned cell (e.g. "Total") fills every column it covers. */
+function mstrGridRead(name, emptyZero, hide) {
+  var box = mstrGridFind(name), k, r;
+  if (!box) return null;
+  if (hide && box.style.visibility !== 'hidden') box.style.visibility = 'hidden';
+  /* the data table: has grid cells and no nested table (MSTR also keeps an outer layout table and a header clone) */
+  var tables = box.querySelectorAll('table'), tbl = null;
+  for (k = 0; k < tables.length && !tbl; k++) if (tables[k].querySelector('td.xtab-td') && !tables[k].querySelector('table')) tbl = tables[k];
+  if (!tbl || tbl.rows.length < 2) return { cols: [], rows: [], warn: 'Grid "' + name + '" has no rows' };
+  function txt(cell) { return cell.textContent.replace(/\s+/g, ' ').trim(); }
+  var gd = null; try { gd = mstrGridModel(box); } catch (e) {}
+  var M = gd && gd.gsi && gd.gsi.mx ? gd.gsi.mx.length : 0;
+  if (!M) {  /* no model → metric count = trailing numeric/empty columns */
+    var NUMERIC = /^[-(]?[0-9.,\s\u00a0%]*[)]?$/;
+    M = Infinity;
+    for (r = 1; r < tbl.rows.length; r++) {
+      var cs = tbl.rows[r].cells, tr = 0;
+      while (tr < cs.length && NUMERIC.test(txt(cs[cs.length - 1 - tr]))) tr++;
+      M = Math.min(M, tr);
+    }
+    if (!isFinite(M) || M < 1) M = 1;
   }
-
-  // Rewrite hidden data carriers
-  ['mstr-data-y-INSTANCE', 'mstr-data-x-INSTANCE', 'mstr-data-status-INSTANCE'].forEach(function(id) {
-    var el = document.getElementById(id);
-    if (el) el.id = el.id.split('INSTANCE').join(uid);
+  var hdr = tbl.rows[0].cells, cols = [], attrCols = [], rows = [], prev = [], s;
+  for (k = 0; k < M; k++) { var hc = hdr[hdr.length - M + k]; cols.push(hc ? txt(hc) : (gd && gd.gsi.mx[k] ? gd.gsi.mx[k].n : '')); }
+  for (k = 0; k < hdr.length - M; k++) for (s = 0; s < (hdr[k].colSpan || 1); s++) attrCols.push(txt(hdr[k]));
+  for (r = 1; r < tbl.rows.length; r++) {
+    var cells = tbl.rows[r].cells, vals = [];
+    if (cells.length < M) continue;
+    for (k = 0; k < M; k++) { var v = txt(cells[cells.length - M + k]); vals.push(v === '' && emptyZero ? '0' : v); }
+    /* attribute cells fill the attribute columns from the right; missing leading ones = merged cells from above */
+    var attrs = prev.slice(), pos = attrCols.length - 1;
+    for (k = cells.length - M - 1; k >= 0 && pos >= 0; k--) for (s = 0; s < (cells[k].colSpan || 1) && pos >= 0; s++) attrs[pos--] = txt(cells[k]);
+    prev = attrs;
+    rows.push({ label: cells.length > M ? txt(cells[cells.length - M - 1]) : '', attrs: attrs, vals: vals });
+  }
+  return { cols: cols, attrCols: attrCols, rows: rows, warn: '' };
+}
+/* column index by header name (case-insensitive), -1 = not in the grid */
+function mstrGridCol(cols, name) {
+  var n = String(name).trim().toLowerCase();
+  for (var k = 0; k < cols.length; k++) if (cols[k].toLowerCase() === n) return k;
+  return -1;
+}
+/* calls fn (debounced) whenever a grid on the page re-renders — e.g. after a page selector change */
+function mstrGridWatch(fn, ownClass) {
+  if (!window.MutationObserver) return;
+  var timer = 0;
+  new MutationObserver(function(muts) {
+    for (var q = 0; q < muts.length; q++) {
+      var tg = muts[q].target; if (tg.nodeType !== 1) tg = tg.parentNode;
+      if (!tg || !tg.closest || tg.closest('.' + ownClass) || !tg.closest('.mstrmojo-VIBox')) continue;
+      clearTimeout(timer); timer = setTimeout(fn, 250); return;
+    }
+  }).observe(document.body, { childList: true, subtree: true, characterData: true });
+}
+/* ── Missing periods ──────────────────────────────────────────────
+   Label <-> running number of the period, so a gap in the numbers = missing periods.
+   Known formats: 2026-W40 (ISO weeks, 52/53 per year), 2026-10, 2026-10-03, 2026-Q4, 2026. */
+function periodParse(l) {
+  var m, D = 86400000;
+  function p2(x) { return (x < 10 ? '0' : '') + x; }
+  if ((m = /^([0-9]{4})([- ]?)W([0-9]{1,2})$/i.exec(l))) {
+    var pad = m[3].length === 2, sep = m[2], j4 = Date.UTC(+m[1], 0, 4);
+    var mon = j4 - ((new Date(j4).getUTCDay() + 6) % 7) * D;          // Monday of ISO week 1
+    return { kind: 'w', no: Math.round((mon - Date.UTC(1970, 0, 5)) / D / 7) + (+m[3] - 1), fmt: function(no) {
+      var th = new Date(Date.UTC(1970, 0, 8) + no * 7 * D), y = th.getUTCFullYear();  // Thursday decides the ISO year
+      var w = Math.floor((th.getTime() - Date.UTC(y, 0, 1)) / D / 7) + 1;
+      return y + sep + 'W' + (pad ? p2(w) : w);
+    } };
+  }
+  if ((m = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/.exec(l))) return { kind: 'd', no: Math.round(Date.UTC(+m[1], m[2] - 1, +m[3]) / D), fmt: function(no) { return new Date(no * D).toISOString().slice(0, 10); } };
+  if ((m = /^([0-9]{4})([- ]?)Q([1-4])$/i.exec(l))) { var qs = m[2]; return { kind: 'q', no: m[1] * 4 + (m[3] - 1), fmt: function(no) { return Math.floor(no / 4) + qs + 'Q' + (no % 4 + 1); } }; }
+  if ((m = /^([0-9]{4})-([0-9]{2})$/.exec(l))) return { kind: 'm', no: m[1] * 12 + (m[2] - 1), fmt: function(no) { return Math.floor(no / 12) + '-' + p2(no % 12 + 1); } };
+  if (/^[0-9]{4}$/.test(l)) return { kind: 'y', no: +l, fmt: function(no) { return '' + no; } };
+  return null;
+}
+/* inserts the periods missing between the first and the last label; cols = value arrays parallel to rawX, missing = value for an added period.
+   Returns { rawX, cols, warn } — unchanged (with a warning) when the labels are not a clean ascending time axis. */
+function periodFill(rawX, cols, missing) {
+  function skip(why) { return { rawX: rawX, cols: cols, warn: 'Missing periods not filled: ' + why }; }
+  if (rawX.length < 2) return { rawX: rawX, cols: cols, warn: '' };
+  if (cols.some(function(c) { return c.length && c.length !== rawX.length; })) return skip('number of values and labels differs');
+  var ps = [], k;
+  for (k = 0; k < rawX.length; k++) {
+    var p = periodParse(rawX[k]);
+    if (!p || p.fmt(p.no).toUpperCase() !== rawX[k].toUpperCase()) return skip('unknown period "' + rawX[k] + '"');
+    if (k && p.kind !== ps[0].kind) return skip('mixed period formats');
+    if (k && p.no <= ps[k - 1].no) return skip('labels are not ascending or repeat ("' + rawX[k] + '")');
+    ps.push(p);
+  }
+  if (ps[ps.length - 1].no - ps[0].no > 3000) return skip('range too long');
+  var ox = [], oc = cols.map(function() { return []; });
+  ps.forEach(function(p, i) {
+    for (var no = i ? ps[i - 1].no + 1 : p.no; no < p.no; no++) { ox.push(p.fmt(no)); oc.forEach(function(c, q) { if (cols[q].length) c.push(missing); }); }
+    ox.push(rawX[i]); oc.forEach(function(c, q) { if (cols[q].length) c.push(cols[q][i]); });
   });
-
-  // Rewrite root
-  var rootEl = document.getElementById('kpi-root-INSTANCE');
-  if (rootEl) rootEl.id = 'kpi-root-' + uid;
-
-  /* ══════════════════════════════════════════════════════════════
-     READ MSTR DATA
-     ══════════════════════════════════════════════════════════════ */
-  var rawValues = (document.getElementById('mstr-data-y-' + uid) || {}).textContent || '';
-  var rawLabels = (document.getElementById('mstr-data-x-' + uid) || {}).textContent || '';
-  var statusText = (document.getElementById('mstr-data-status-' + uid) || {}).textContent || '';
-
-  var values = rawValues.split(CONFIG.separator)
-    .map(function(v) { return parseFloat(v.trim()); })
-    .filter(function(v) { return !isNaN(v); });
-
-  var allLabels = rawLabels.split(CONFIG.separator)
-    .map(function(v) { return v.trim(); })
-    .filter(function(v) { return v.length > 0; });
-
-  // Align labels from the end to match Y count
-  // (X may contain more time periods than Y values)
-  var labels = allLabels.length > values.length
-    ? allLabels.slice(allLabels.length - values.length)
-    : allLabels;
-
-  // Derive display values
-  var lastVal  = values.length > 0 ? values[values.length - 1] : null;
-  var prevVal  = values.length > 1 ? values[values.length - 2] : null;
-  var changePct = (lastVal !== null && prevVal !== null && prevVal !== 0)
-    ? ((lastVal - prevVal) / Math.abs(prevVal)) * 100
-    : null;
-
-  // Format value helper (handles percent mode + thousands separator)
-  function fmtVal(v) {
-    if (v === null) return '—';
-    var num = CONFIG.valueIsPercent ? v * 100 : v;
-    var str = num.toFixed(CONFIG.valueDecimals);
-    if (CONFIG.thousandSep) {
-      var parts = str.split('.');
-      parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, CONFIG.thousandSep);
-      str = parts.join('.');
-    }
-    return str + (CONFIG.valueIsPercent ? '%' : '');
+  return { rawX: ox, cols: oc, warn: '' };
+}
+function readConcat() {
+  var vals = rawValues.split(CONFIG.separator).map(function(v) { return parseFloat(v.trim()); }).filter(function(v) { return !isNaN(v); });
+  var lbls = rawLabels.split(CONFIG.separator).map(function(v) { return v.trim(); }).filter(function(v) { return v.length > 0; });
+  return { values: vals, labels: lbls.length > vals.length ? lbls.slice(lbls.length - vals.length) : lbls, rows: [], warn: '' };
+}
+function gridNum(s) {
+  var pct = s.indexOf('%') >= 0;
+  s = s.replace(/[\s\u00a0%]/g, '').replace(/\u2212/g, '-').replace(/^\((.*)\)$/, '-$1');
+  if (/^[-+]?[0-9]{1,3}(,[0-9]{3})+([.][0-9]+)?$/.test(s)) s = s.split(',').join(''); else s = s.replace(',', '.');
+  if (!/^[-+]?([0-9]+([.][0-9]*)?|[.][0-9]+)$/.test(s)) return NaN;
+  return pct && CONFIG.valueIsPercent ? parseFloat(s) / 100 : parseFloat(s);  // "28.1%" is already x100
+}
+function readGrid() {
+  function fail(why) { return { values: [], labels: [], rows: [], warn: why }; }
+  var g = mstrGridRead(CONFIG.gridName, CONFIG.gridEmptyZero, CONFIG.gridHide);
+  if (!g) {
+    if (!window.mstrmojo) return readConcat();  // configurator preview → sample data
+    return fail('Grid "' + CONFIG.gridName + '" not found on this page \u2014 check its title');
   }
-
-  /* ══════════════════════════════════════════════════════════════
-     BUILD DOM
-     ══════════════════════════════════════════════════════════════ */
-  var card = document.createElement('div');
-  card.className = 'kpi-card-' + uid;
-
-  // ── "i" button — top-right: absolutely positioned on card, outside flow
-  var infoBtn = null;
-  if (CONFIG.infoShow && CONFIG.infoPosition === 'top-right') {
-    infoBtn = document.createElement('div');
-    infoBtn.className = 'kpi-info-btn-' + uid;
-    infoBtn.style.cssText = 'position:absolute;top:10px;right:10px;width:20px;height:20px;';
-    infoBtn.innerHTML = [
-      '<svg viewBox="0 0 22 22" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">',
-        '<circle cx="11" cy="11" r="10" fill="none" stroke="currentColor" stroke-width="1.5"/>',
-        '<circle cx="11" cy="7" r="1.2" fill="currentColor"/>',
-        '<rect x="10" y="9.8" width="2" height="6" rx="1" fill="currentColor"/>',
-      '</svg>'
-    ].join('');
-    card.appendChild(infoBtn);
+  if (!g.rows.length) return fail(g.warn || 'Grid "' + CONFIG.gridName + '" has no rows');
+  var idx = CONFIG.gridColumn ? mstrGridCol(g.cols, CONFIG.gridColumn) : 0;
+  if (idx < 0) return fail('Column "' + CONFIG.gridColumn + '" not in grid "' + CONFIG.gridName + '" (has: ' + g.cols.join(', ') + ')');
+  var ac = g.attrCols || [], li = ac.length - 1, ai = -1, warn = g.warn || '';
+  if (CONFIG.gridRowAttr) {
+    ai = mstrGridCol(ac, CONFIG.gridRowAttr);
+    if (ai < 0) return fail('Attribute "' + CONFIG.gridRowAttr + '" not in grid "' + CONFIG.gridName + '" (has: ' + ac.join(', ') + ')');
+    if (li === ai) li--;  // labels = last attribute column other than the filtered one
   }
-
-  // ── Header row ────────────────────────────────────────────────
-  // top-right: [TITLE] [category icon]  (inline, "i" is absolute — not in flow)
-  // bottom-left: [TITLE]          [category icon]  (space-between)
-  var header = document.createElement('div');
-  header.className = 'kpi-header-' + uid;
-  // top-right: title + category icon sit inline (flex-start); "i" is absolute — not in flow
-  // bottom-left: space-between pushes category icon to far right
-  if (CONFIG.infoShow && CONFIG.infoPosition === 'top-right') {
-    header.style.justifyContent = 'flex-start';
-  }
-
-  var title = document.createElement('div');
-  title.className = 'kpi-title-' + uid;
-  title.textContent = CONFIG.title;
-  header.appendChild(title);
-
-  // Category icon placement depends on infoPosition
-  if (CONFIG.iconShow && CONFIG.iconSvg) {
-    var catIcon = document.createElement('div');
-    catIcon.className = 'kpi-cat-icon-' + uid;
-    catIcon.innerHTML = CONFIG.iconSvg;
-    if (CONFIG.infoShow && CONFIG.infoPosition === 'top-right') {
-      // Small left gap from title; right margin keeps icon away from absolute "i"
-      catIcon.style.cssText = 'margin-left:10px;margin-right:30px;flex-shrink:0;';
-    }
-    // bottom-left: appended normally → pushed to far right by justify-content:space-between
-    header.appendChild(catIcon);
-  }
-
-  card.appendChild(header);
-
-  // ── Value row ────────────────────────────────────────────────
-  var valueRow = document.createElement('div');
-  valueRow.className = 'kpi-value-row-' + uid;
-
-  var valueEl = document.createElement('span');
-  valueEl.className = 'kpi-value-' + uid;
-  valueEl.textContent = fmtVal(lastVal);
-  valueRow.appendChild(valueEl);
-
-  if (changePct !== null) {
-    var changeEl = document.createElement('span');
-    var changeClass = changePct > 0 ? 'kpi-change-pos-'
-                    : changePct < 0 ? 'kpi-change-neg-'
-                    : 'kpi-change-flat-';
-    changeEl.className = 'kpi-change-' + uid + ' ' + changeClass + uid;
-    var arrow = changePct > 0 ? '▲' : changePct < 0 ? '▼' : '■';
-    changeEl.textContent = arrow + ' ' + (changePct >= 0 ? '+' : '') + changePct.toFixed(CONFIG.changeDecimals) + '%';
-    valueRow.appendChild(changeEl);
-  }
-
-  card.appendChild(valueRow);
-
-  // ── Sparkline SVG ────────────────────────────────────────────
-  var sparkWrap = document.createElement('div');
-  sparkWrap.className = 'kpi-sparkline-' + uid;
-  var sparkSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  sparkSvg.setAttribute('width', '100%');
-  sparkSvg.setAttribute('height', '100%');
-  sparkSvg.setAttribute('preserveAspectRatio', 'none');
-  sparkWrap.appendChild(sparkSvg);
-  card.appendChild(sparkWrap);
-
-  // ── Status row (bottom) — only when statusShow is true ────────
-  // Contains: "i" button (bottom-left position) and/or status text
-  if (CONFIG.statusShow) {
-    // Full-width divider line
-    var statusDivider = document.createElement('div');
-    statusDivider.className = 'kpi-divider-' + uid;
-    card.appendChild(statusDivider);
-
-    var statusRow = document.createElement('div');
-    statusRow.className = 'kpi-status-row-' + uid;
-
-    // "i" button in bottom-left position
-    if (CONFIG.infoShow && CONFIG.infoPosition === 'bottom-left') {
-      infoBtn = document.createElement('div');
-      infoBtn.className = 'kpi-info-btn-' + uid;
-      infoBtn.innerHTML = [
-        '<svg viewBox="0 0 22 22" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">',
-          '<circle cx="11" cy="11" r="10" fill="none" stroke="currentColor" stroke-width="1.5"/>',
-          '<circle cx="11" cy="7" r="1.2" fill="currentColor"/>',
-          '<rect x="10" y="9.8" width="2" height="6" rx="1" fill="currentColor"/>',
-        '</svg>'
-      ].join('');
-      statusRow.appendChild(infoBtn);
-    }
-
-    // Status text from MSTR variable
-    if (CONFIG.statusTextShow && statusText) {
-      var statusEl = document.createElement('div');
-      statusEl.className = 'kpi-status-text-' + uid;
-      statusEl.textContent = statusText;
-      statusRow.appendChild(statusEl);
-    }
-
-    card.appendChild(statusRow);
-  }
-
-  rootEl.appendChild(card);
-
-  // ── Render sparkline bars + tooltip after layout ───────────────
-  // Create tooltip element inside sparkline wrapper
-  var sparkTip = document.createElement('div');
-  sparkTip.className = 'kpi-spark-tip-' + uid;
-  document.body.appendChild(sparkTip);
-
-  requestAnimationFrame(function() {
-    if (values.length === 0) return;
-
-    var w = sparkWrap.clientWidth  || 200;
-    var h = sparkWrap.clientHeight || 36;
-    sparkSvg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
-
-    var maxV = Math.max.apply(null, values);
-    var range = maxV || 1;  // scale from 0 to max
-
-    var slotW = w / values.length;
-    var barW = Math.max(2, slotW - CONFIG.barGap);
-
-    // Store bar geometry for tooltip positioning
-    var barMeta = [];
-
-    var svgContent = '';
-    for (var i = 0; i < values.length; i++) {
-      var barH = (values[i] / range) * (h - 2) + 2;  // min 2px even for 0
-      var slotX = i * slotW;
-      var x = slotX + (slotW - barW) / 2;  // center bar in slot
-      var isLast = (i === values.length - 1);
-      var fill = isLast ? CONFIG.barColorLast : CONFIG.barColorDefault;
-      svgContent += '<rect data-idx="' + i + '" x="' + x + '" y="' + (h - barH) + '" '
-        + 'width="' + barW + '" height="' + barH + '" '
-        + 'fill="' + fill + '" rx="' + CONFIG.barRadius + '" style="cursor:pointer"/>';
-      barMeta.push({ x: slotX, w: slotW });  // hit area = full slot
-    }
-    sparkSvg.innerHTML = svgContent;
-
-    // ── Sparkline hover handlers ─────────────────────────────────
-    var activeIdx = -1;
-
-    sparkSvg.addEventListener('mousemove', function(e) {
-      var rect = sparkSvg.getBoundingClientRect();
-      var scaleX = w / rect.width;
-      var mouseX = (e.clientX - rect.left) * scaleX;
-
-      // Find which bar the mouse is over
-      var idx = -1;
-      for (var j = 0; j < barMeta.length; j++) {
-        if (mouseX >= barMeta[j].x && mouseX <= barMeta[j].x + barMeta[j].w) {
-          idx = j;
-          break;
-        }
-      }
-
-      if (idx < 0 || idx === activeIdx) return;
-      activeIdx = idx;
-
-      // Build tooltip content
-      var lbl = labels[idx] || '';
-      var val = fmtVal(values[idx]);
-      sparkTip.innerHTML = '<span class="kpi-spark-tip-lbl-' + uid + '">' + lbl + '</span>'
-        + '<span class="kpi-spark-tip-val-' + uid + '">' + val + '</span>';
-      sparkTip.style.opacity = '1';
-
-      // Position tooltip above the bar (fixed positioning = viewport coords)
-      var wrapRect = sparkWrap.getBoundingClientRect();
-      var barCenterPx = (barMeta[idx].x + barMeta[idx].w / 2) / scaleX;
-      var tipW = sparkTip.offsetWidth;
-      var tipH = sparkTip.offsetHeight;
-      var tipLeft = wrapRect.left + barCenterPx - tipW / 2;
-
-      // Clamp within viewport
-      if (tipLeft < 4) tipLeft = 4;
-      if (tipLeft + tipW > window.innerWidth - 4) tipLeft = window.innerWidth - tipW - 4;
-
-      sparkTip.style.left = tipLeft + 'px';
-      sparkTip.style.top  = (wrapRect.top - tipH - 6) + 'px';
-    });
-
-    sparkSvg.addEventListener('mouseleave', function() {
-      sparkTip.style.opacity = '0';
-      activeIdx = -1;
-    });
+  var want = String(CONFIG.gridRowValue).trim().toLowerCase(), tot = String(CONFIG.gridTotalLabel || '').trim().toLowerCase();
+  var pts = [], seen = {}, hits = 0, dup = '';
+  g.rows.forEach(function(r) {
+    var lbl = li >= 0 ? r.attrs[li] || '' : '', av = ai >= 0 ? (r.attrs[ai] || '').toLowerCase() : '';
+    if (tot && (lbl.toLowerCase() === tot || (ai >= 0 && av === tot && want !== tot))) return;
+    var key = 'k' + lbl, pt = seen[key];
+    if (!pt) { pt = seen[key] = { x: lbl, p: periodParse(lbl), row: null }; pts.push(pt); }
+    if (ai >= 0 && av !== want) return;
+    if (pt.row) { dup = lbl; return; }
+    pt.row = r; hits++;
   });
+  if (!hits) return fail(ai >= 0 ? 'No row with ' + CONFIG.gridRowAttr + ' = "' + CONFIG.gridRowValue + '" in grid "' + CONFIG.gridName + '"' : 'Grid "' + CONFIG.gridName + '" has no data rows');
+  if (dup) warn += (warn ? ' | ' : '') + 'More rows for "' + dup + '" \u2014 only the first one is used; set the row filter';
+  /* recognised periods → always oldest to newest, whatever the grid sort is */
+  if (pts.every(function(q) { return q.p && q.p.kind === pts[0].p.kind; })) pts.sort(function(a, b) { return a.p.no - b.p.no; });
+  var out = { values: [], labels: [], rows: [], cols: g.cols, attrCols: ac, warn: warn };
+  pts.forEach(function(q) {
+    var v = q.row ? gridNum(q.row.vals[idx]) : 0;
+    if (isNaN(v)) return;
+    out.values.push(v); out.labels.push(q.x); out.rows.push(q.row);
+  });
+  if (!out.values.length) out.warn = 'Column "' + g.cols[idx] + '" in grid "' + CONFIG.gridName + '" has no numeric values';
+  return out;
+}
+/* [[Column]] in the text before the change → value from the newest row */
+function fillExtra(d) {
+  return extraText.replace(/\[\[([^\]]+)\]\]/g, function(m, col) {
+    col = col.trim();
+    if (!d.cols) return window.mstrmojo ? '\u2014' : col;  // configurator preview: column name
+    var row = d.rows[d.rows.length - 1], k = mstrGridCol(d.cols, col);
+    if (!row) return '\u2014';
+    if (k >= 0) return row.vals[k];
+    k = mstrGridCol(d.attrCols, col);
+    return k >= 0 ? row.attrs[k] : '\u2014';
+  });
+}
+var values = [], labels = [];
+function fmtVal(v) {
+  if (v === null || v === undefined) return '—';
+  var str = (CONFIG.valueIsPercent ? v * 100 : v).toFixed(CONFIG.valueDecimals);
+  if (CONFIG.thousandSep) { var parts = str.split('.'); parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, CONFIG.thousandSep); str = parts.join('.'); }
+  return str + (CONFIG.valueIsPercent ? '%' : '');
+}
+var INFO_SVG = '<svg viewBox="0 0 22 22" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg"><circle cx="11" cy="11" r="10" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="11" cy="7" r="1.2" fill="currentColor"/><rect x="10" y="9.8" width="2" height="6" rx="1" fill="currentColor"/></svg>';
+var card = document.createElement('div'); card.className = 'kpi-card-' + uid;
+card.style.background = CONFIG.bgTransparent ? 'transparent' : CONFIG.bgColor;
+card.style.border = CONFIG.borderShow ? '1px solid ' + CONFIG.borderColor : 'none';
 
-  /* ══════════════════════════════════════════════════════════════
-     INFO POPUP (anchored to "i" icon — works for both positions)
-     Built with inline styles (matches standalone info-icon popup)
-     ══════════════════════════════════════════════════════════════ */
-  if (CONFIG.infoShow && infoBtn) {
-    var P = CONFIG.popup;  // shorthand
-
-    var popup = document.createElement('div');
-    popup.style.cssText = [
-      'position:fixed',
-      'background:#0f1b2d',
-      'border:1px solid #2e3f55',
-      'box-shadow:0 6px 24px rgba(0,0,0,0.6)',
-      'border-radius:8px',
-      'padding:14px 16px',
-      'width:' + P.width,
-      'max-width:90vw',
-      'white-space:normal',
-      'line-height:1.5',
-      'pointer-events:auto',
-      'z-index:9999',
-      'display:none',
-      'box-sizing:border-box',
-    ].join(';');
-
-    // ── Header row (title + close button) ──────────────────────
-    var popHeader = document.createElement('div');
-    popHeader.style.cssText = 'display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;gap:8px;';
-
-    var titleWrap = document.createElement('div');
-    titleWrap.style.cssText = 'display:flex;align-items:center;gap:6px;';
-
-    if (P.titleIcon) {
-      var iconSpan = document.createElement('span');
-      iconSpan.textContent = P.titleIcon;
-      iconSpan.style.fontSize = '15px';
-      titleWrap.appendChild(iconSpan);
-    }
-
-    var titleEl = document.createElement('span');
-    titleEl.textContent = P.title;
-    titleEl.style.cssText = [
-      'font-family:' + P.titleFont,
-      'font-size:'   + P.titleSize,
-      'font-weight:bold',
-      'color:'       + P.titleColor,
-      'letter-spacing:0.03em',
-    ].join(';');
-    titleWrap.appendChild(titleEl);
-    popHeader.appendChild(titleWrap);
-
-    // Close button
-    var closeBtn = document.createElement('span');
-    closeBtn.textContent = '\u00d7';
-    closeBtn.style.cssText = [
-      'margin-left:auto',
-      'flex-shrink:0',
-      'cursor:pointer',
-      'font-size:18px',
-      'line-height:1',
-      'color:#4a6080',
-      'padding:0 0 0 8px',
-      'transition:color 0.15s ease',
-    ].join(';');
-    closeBtn.addEventListener('mouseover', function() { closeBtn.style.color = '#DEDEDE'; });
-    closeBtn.addEventListener('mouseout',  function() { closeBtn.style.color = '#4a6080'; });
-    closeBtn.addEventListener('click', function(e) {
-      e.stopPropagation();
-      closePopup();
-    });
-    popHeader.appendChild(closeBtn);
-    popup.appendChild(popHeader);
-
-    // ── Body ───────────────────────────────────────────────────
-    var popBody = document.createElement('div');
-    popBody.innerHTML = P.bodyHtml;
-    popBody.style.cssText = [
-      'font-family:' + P.bodyFont,
-      'font-size:'   + P.bodySize,
-      'color:'       + P.bodyColor,
-    ].join(';');
-    popup.appendChild(popBody);
-
-    // ── Divider + secondary section ────────────────────────────
-    if (P.divider && P.sectionShow) {
-      var divider = document.createElement('div');
-      divider.style.cssText = 'border-top:1px solid #2e3f55;margin:12px 0;';
-      popup.appendChild(divider);
-
-      var secTitle = document.createElement('div');
-      secTitle.textContent = P.sectionTitle;
-      secTitle.style.cssText = [
-        'font-family:Tahoma,Arial,sans-serif',
-        'font-size:'   + P.sectionTitleSize,
-        'color:'       + P.sectionTitleColor,
-        'font-weight:bold',
-        'margin-bottom:6px',
-      ].join(';');
-      popup.appendChild(secTitle);
-
-      var secBody = document.createElement('div');
-      secBody.innerHTML = P.sectionHtml.replace('{VALUE}', statusText || '\u2014');
-      popup.appendChild(secBody);
-    }
-
-    // ── Link footer (bottom-right) ─────────────────────────────
-    if (P.linkShow) {
-      var footer = document.createElement('div');
-      footer.style.cssText = 'margin-top:12px;display:flex;justify-content:flex-end;';
-
-      var linkEl = document.createElement('span');
-      linkEl.textContent = P.linkText;
-      linkEl.style.cssText = [
-        'font-family:Tahoma,Arial,sans-serif',
-        'font-size:11px',
-        'color:' + P.linkColor,
-        'white-space:nowrap',
-        'cursor:pointer',
-      ].join(';');
-
-      // Floating tooltip on the link
-      var linkTip = document.createElement('div');
-      linkTip.textContent = P.linkTooltip;
-      linkTip.style.cssText = [
-        'position:fixed',
-        'background:#0f1b2d',
-        'border:1px solid #2e3f55',
-        'border-radius:4px',
-        'padding:5px 9px',
-        'font-family:Tahoma,Arial,sans-serif',
-        'font-size:11px',
-        'color:#9AABB8',
-        'pointer-events:none',
-        'opacity:0',
-        'transition:opacity 0.15s ease',
-        'z-index:10000',
-        'white-space:nowrap',
-        'box-shadow:0 2px 8px rgba(0,0,0,0.5)',
-      ].join(';');
-      document.body.appendChild(linkTip);
-
-      linkEl.addEventListener('mousemove', function(e) {
-        linkTip.style.left    = (e.clientX + 14) + 'px';
-        linkTip.style.top     = (e.clientY + 14) + 'px';
-        linkTip.style.opacity = '1';
-      });
-      linkEl.addEventListener('mouseleave', function() {
-        linkTip.style.opacity = '0';
-        linkEl.style.color = P.linkColor;
-      });
-      linkEl.addEventListener('mouseover', function() {
-        linkEl.style.color = P.linkHoverColor;
-      });
-
-      // Navigate via MSTR hasLink element
-      linkEl.addEventListener('click', function(e) {
-        e.stopPropagation();
-        linkTip.style.opacity = '0';
-        closePopup();
-        if (!P.linkTargetText) return;
-        var hasLinkEls = document.querySelectorAll('[class*="hasLink"]');
-        var target = null;
-        for (var i = 0; i < hasLinkEls.length; i++) {
-          if ((hasLinkEls[i].innerText || '').trim() === P.linkTargetText) {
-            target = hasLinkEls[i];
-          }
-        }
-        if (!target) {
-          console.warn('[KpiBox] hasLink not found: "' + P.linkTargetText + '"');
-          return;
-        }
-        var clickTarget = target.querySelector('[class*="valueNode"]') || target;
-        try { clickTarget.click(); } catch(err) {}
-        try {
-          ['mousedown','mouseup','click'].forEach(function(evtName) {
-            clickTarget.dispatchEvent(new MouseEvent(evtName, { bubbles: true, cancelable: true }));
-          });
-        } catch(err) {}
-      });
-
-      footer.appendChild(linkEl);
-      popup.appendChild(footer);
-    }
-
-    document.body.appendChild(popup);
-
-    // ── Toggle logic ─────────────────────────────────────────────
-    var isOpen = false;
-
-    function openPopup() {
-      var rect   = infoBtn.getBoundingClientRect();
-      var popupW = parseInt(P.width);
-      var left   = rect.right + 8;
-      if (left + popupW > window.innerWidth - 8) left = rect.left - popupW - 8;
-
-      // Anchor popup below icon for top-right, above icon for bottom-left
-      if (CONFIG.infoPosition === 'top-right') {
-        popup.style.top    = (rect.bottom + 8) + 'px';
-        popup.style.bottom = 'auto';
-      } else {
-        popup.style.top    = 'auto';
-        popup.style.bottom = (window.innerHeight - rect.top + 8) + 'px';
-        // Fallback: if popup goes above viewport, flip to below
-        popup.style.display = 'block';
-        var popRect = popup.getBoundingClientRect();
-        if (popRect.top < 8) {
-          popup.style.bottom = 'auto';
-          popup.style.top = rect.bottom + 8 + 'px';
-        }
-      }
-
-      popup.style.left    = left + 'px';
-      popup.style.display = 'block';
-
-      infoBtn.classList.add('kpi-info-active-' + uid);
-      isOpen = true;
-    }
-
-    function closePopup() {
-      popup.style.display = 'none';
-      infoBtn.classList.remove('kpi-info-active-' + uid);
-      isOpen = false;
-    }
-
-    infoBtn.addEventListener('click', function(e) {
-      e.stopPropagation();
-      isOpen ? closePopup() : openPopup();
-    });
-
-    // Close on outside click
-    document.addEventListener('click', function(e) {
-      if (isOpen && !popup.contains(e.target)) {
-        closePopup();
-      }
-    });
+var infoBtn = null;
+if (CONFIG.infoShow && CONFIG.infoPosition === 'top-right') {
+  infoBtn = document.createElement('div'); infoBtn.className = 'kpi-info-btn-' + uid;
+  infoBtn.style.cssText = 'position:absolute;top:10px;right:10px;width:20px;height:20px;';
+  infoBtn.innerHTML = INFO_SVG; card.appendChild(infoBtn);
+}
+var header = document.createElement('div'); header.className = 'kpi-header-' + uid;
+if (CONFIG.infoShow && CONFIG.infoPosition === 'top-right') header.style.justifyContent = 'flex-start';
+if (CONFIG.markerStyle !== 'none') {
+  header.style.justifyContent = 'flex-start';
+  var marker = document.createElement('span'); marker.className = 'kpi-marker-' + uid;
+  marker.style.cssText = 'font-size:' + CONFIG.titleFontSize + 'px;background:' + CONFIG.markerColor + ';border-radius:' + (CONFIG.markerStyle === 'dot' ? '50%' : '3px') + ';';
+  header.appendChild(marker);
+}
+var title = document.createElement('div'); title.className = 'kpi-title-' + uid; title.textContent = CONFIG.title; title.style.fontSize = CONFIG.titleFontSize + 'px'; title.style.color = CONFIG.titleColor; header.appendChild(title);
+if (CONFIG.iconShow && CONFIG.iconSvg) {
+  var catIcon = document.createElement('div'); catIcon.className = 'kpi-cat-icon-' + uid; catIcon.innerHTML = CONFIG.iconSvg;
+  if (CONFIG.infoShow && CONFIG.infoPosition === 'top-right') catIcon.style.cssText = 'margin-left:10px;margin-right:30px;flex-shrink:0;';
+  else if (CONFIG.markerStyle !== 'none') catIcon.style.marginLeft = 'auto';
+  header.appendChild(catIcon);
+}
+card.appendChild(header);
+var valueRow = document.createElement('div'); valueRow.className = 'kpi-value-row-' + uid;
+var valueEl = document.createElement('span'); valueEl.className = 'kpi-value-' + uid; valueEl.style.fontSize = CONFIG.valueFontSize + 'px'; valueEl.style.color = CONFIG.valueColor; valueRow.appendChild(valueEl);
+var sideEl = document.createElement('span'); sideEl.className = 'kpi-side-' + uid + (CONFIG.changePosition === 'right' ? ' kpi-side-right-' + uid : ''); valueRow.appendChild(sideEl);
+var warnEl = document.createElement('div'); warnEl.className = 'kpi-warn-' + uid; warnEl.style.display = 'none';
+card.appendChild(valueRow); card.appendChild(warnEl);
+var sparkWrap = document.createElement('div'); sparkWrap.className = 'kpi-sparkline-' + uid; if (CONFIG.chartType === 'line') sparkWrap.style.margin = '0';
+var sparkSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); sparkSvg.setAttribute('width','100%'); sparkSvg.setAttribute('height','100%'); sparkSvg.setAttribute('preserveAspectRatio','none'); sparkWrap.appendChild(sparkSvg); card.appendChild(sparkWrap);
+if (CONFIG.statusShow) {
+  var statusDivider = document.createElement('div'); statusDivider.className = 'kpi-divider-' + uid; card.appendChild(statusDivider);
+  var statusRow = document.createElement('div'); statusRow.className = 'kpi-status-row-' + uid;
+  if (CONFIG.infoShow && CONFIG.infoPosition === 'bottom-left') {
+    infoBtn = document.createElement('div'); infoBtn.className = 'kpi-info-btn-' + uid; infoBtn.innerHTML = INFO_SVG; statusRow.appendChild(infoBtn);
   }
+  if (CONFIG.statusTextShow && statusText) { var statusEl = document.createElement('div'); statusEl.className = 'kpi-status-text-' + uid; statusEl.textContent = statusText; statusRow.appendChild(statusEl); }
+  card.appendChild(statusRow);
+}
+rootEl.appendChild(card);
+var sparkTip = document.createElement('div'); sparkTip.className = 'kpi-spark-tip-' + uid; document.body.appendChild(sparkTip);
+function renderSide(d) {
+  var n = values.length, lag = Math.max(1, Math.round(CONFIG.changeLag) || 1);
+  var last = n ? values[n - 1] : null, prev = n > lag ? values[n - 1 - lag] : null, diff = null, text = '';
+  if (prev !== null && CONFIG.changeMode === 'percent' && prev !== 0) { diff = (last - prev) / Math.abs(prev) * 100; text = diff.toFixed(CONFIG.changeDecimals) + '%'; }
+  if (prev !== null && CONFIG.changeMode === 'abs') { diff = last - prev; text = fmtVal(diff); if (CONFIG.valueIsPercent) text = text.replace('%', ' pp'); }
+  sideEl.textContent = '';
+  var extra = fillExtra(d);
+  if (extra) { var ex = document.createElement('span'); ex.textContent = extra + (diff !== null ? ' \u00b7 ' : ''); ex.style.color = CONFIG.extraColor; ex.style.whiteSpace = 'pre'; sideEl.appendChild(ex); }
+  if (diff === null) return;
+  var ch = document.createElement('span'); ch.className = 'kpi-change-' + uid + ' ' + (diff > 0 ? 'kpi-change-pos-' : diff < 0 ? 'kpi-change-neg-' : 'kpi-change-flat-') + uid;
+  ch.textContent = (CONFIG.changeArrow ? (diff > 0 ? '▲ ' : diff < 0 ? '▼ ' : '■ ') : '') + (diff >= 0 ? '+' : '') + text;
+  if (CONFIG.changeColoring === 'single') ch.style.color = CONFIG.changeColor;
+  sideEl.appendChild(ch);
+}
+function linePath(p) {
+  var d = 'M' + p[0].x + ',' + p[0].y, k;
+  if (!CONFIG.smooth || p.length < 3) { for (k = 1; k < p.length; k++) d += 'L' + p[k].x + ',' + p[k].y; return d; }
+  /* monotone cubic (Fritsch–Carlson) — smooth, never overshoots the data */
+  var m = [], tg = [], len = p.length;
+  for (k = 0; k < len - 1; k++) m[k] = (p[k + 1].y - p[k].y) / (p[k + 1].x - p[k].x);
+  tg[0] = m[0]; tg[len - 1] = m[len - 2];
+  for (k = 1; k < len - 1; k++) tg[k] = m[k - 1] * m[k] <= 0 ? 0 : (m[k - 1] + m[k]) / 2;
+  for (k = 0; k < len - 1; k++) {
+    if (m[k] === 0) { tg[k] = 0; tg[k + 1] = 0; continue; }
+    var a = tg[k] / m[k], b = tg[k + 1] / m[k], s = a * a + b * b;
+    if (s > 9) { var q = 3 / Math.sqrt(s); tg[k] = q * a * m[k]; tg[k + 1] = q * b * m[k]; }
+  }
+  for (k = 0; k < len - 1; k++) {
+    var h = (p[k + 1].x - p[k].x) / 3;
+    d += 'C' + (p[k].x + h) + ',' + (p[k].y + tg[k] * h) + ',' + (p[k + 1].x - h) + ',' + (p[k + 1].y - tg[k + 1] * h) + ',' + p[k + 1].x + ',' + p[k + 1].y;
+  }
+  return d;
+}
+var w = 200, h = 36, barMeta = [], linePts = [], hoverDot = null;
+function drawLine() {
+  var lo = Math.min.apply(null, values), hi = Math.max.apply(null, values), n = values.length;
+  if (CONFIG.lineFromZero) { lo = Math.min(0, lo); hi = Math.max(0, hi); }
+  var padX = CONFIG.lineWidth / 2 + 3, padY = CONFIG.lineWidth / 2 + (CONFIG.lineGlow ? 8 : 4), inW = Math.max(1, w - 2 * padX), inH = Math.max(1, h - 2 * padY);
+  linePts = values.map(function(v, i) { return { x: n > 1 ? padX + inW * i / (n - 1) : w / 2, y: hi > lo ? padY + inH * (hi - v) / (hi - lo) : h / 2 }; });
+  var col = CONFIG.lineColor, glow = CONFIG.lineGlow ? 'filter:drop-shadow(0 0 5px ' + col + ');' : '', out = '';
+  var path = linePath(linePts);
+  if (CONFIG.areaFill && n > 1) out += '<defs><linearGradient id="kpi-grad-' + uid + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + col + '" stop-opacity="0.35"/><stop offset="1" stop-color="' + col + '" stop-opacity="0"/></linearGradient></defs><path d="' + path + 'L' + linePts[n - 1].x + ',' + h + 'L' + linePts[0].x + ',' + h + 'Z" fill="url(#kpi-grad-' + uid + ')"/>';
+  if (n > 1) out += '<path d="' + path + '" fill="none" stroke="' + col + '" stroke-width="' + CONFIG.lineWidth + '" stroke-linecap="round" stroke-linejoin="round" style="' + glow + '"/>';
+  out += '<circle cx="' + linePts[n - 1].x + '" cy="' + linePts[n - 1].y + '" r="' + (CONFIG.lineWidth / 2 + 2) + '" fill="' + col + '" style="' + (n > 1 ? 'opacity:0' : glow) + '"/>';
+  out += '<rect x="0" y="0" width="' + w + '" height="' + h + '" fill="transparent"/>';  // hover works anywhere in the chart
+  sparkSvg.innerHTML = out;
+  hoverDot = n > 1 ? sparkSvg.querySelector('circle') : null;
+  linePts.forEach(function(p, i) {
+    var left = i ? (linePts[i - 1].x + p.x) / 2 : 0, right = i < n - 1 ? (p.x + linePts[i + 1].x) / 2 : w;
+    barMeta.push({ x: left, w: right - left, cx: p.x });
+  });
+}
+function draw() {
+  hideTip(); barMeta = []; hoverDot = null; sparkSvg.innerHTML = '';
+  if (values.length === 0) return;
+  w = sparkWrap.clientWidth || 200; h = sparkWrap.clientHeight || 36;
+  sparkSvg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+  if (CONFIG.chartType === 'line') { drawLine(); return; }
+  var maxV = Math.max.apply(null, values), range = maxV || 1, slotW = w / values.length, barW = Math.max(2, slotW - CONFIG.barGap), svgContent = '';
+  for (var i = 0; i < values.length; i++) {
+    var barH = (values[i] / range) * (h - 2) + 2, slotX = i * slotW, x = slotX + (slotW - barW) / 2;
+    var fill = i === values.length - 1 ? CONFIG.barColorLast : CONFIG.barColorDefault;
+    svgContent += '<rect x="' + x + '" y="' + (h - barH) + '" width="' + barW + '" height="' + barH + '" fill="' + fill + '" rx="' + CONFIG.barRadius + '" style="cursor:pointer"/>';
+    barMeta.push({ x: slotX, w: slotW, cx: slotX + slotW / 2 });
+  }
+  sparkSvg.innerHTML = svgContent;
+}
+function hideTip() { sparkTip.style.opacity = '0'; activeIdx = -1; if (hoverDot) hoverDot.style.opacity = '0'; }
+var activeIdx = -1;
+sparkSvg.addEventListener('mousemove', function(e) {
+var rect = sparkSvg.getBoundingClientRect(); var scaleX = w / rect.width; var mouseX = (e.clientX - rect.left) * scaleX;
+var idx = -1; for (var j = 0; j < barMeta.length; j++) { if (mouseX >= barMeta[j].x && mouseX <= barMeta[j].x + barMeta[j].w) { idx = j; break; } }
+if (idx < 0 || idx === activeIdx) return; activeIdx = idx;
+if (hoverDot) { hoverDot.setAttribute('cx', linePts[idx].x); hoverDot.setAttribute('cy', linePts[idx].y); hoverDot.style.opacity = '1'; }
+var lbl = labels[idx] || ''; var val = fmtVal(values[idx]);
+sparkTip.innerHTML = '<span class="kpi-spark-tip-lbl-' + uid + '">' + lbl + '</span><span class="kpi-spark-tip-val-' + uid + '">' + val + '</span>';
+sparkTip.style.opacity = '1';
+var wrapRect = sparkWrap.getBoundingClientRect(); var barCenterPx = barMeta[idx].cx / scaleX;
+var tipW = sparkTip.offsetWidth; var tipH = sparkTip.offsetHeight; var tipLeft = wrapRect.left + barCenterPx - tipW / 2;
+if (tipLeft < 4) tipLeft = 4; if (tipLeft + tipW > window.innerWidth - 4) tipLeft = window.innerWidth - tipW - 4;
+sparkTip.style.left = tipLeft + 'px'; sparkTip.style.top = (wrapRect.top - tipH - 6) + 'px';
+});
+sparkSvg.addEventListener('mouseleave', hideTip);
 
+/* ── Load data, re-load when the source grid re-renders (page selector / filter change) ── */
+var lastSig = null, rafId = 0;
+function schedule() { cancelAnimationFrame(rafId); rafId = requestAnimationFrame(draw); }
+function load() {
+  var d = CONFIG.dataSource === 'grid' ? readGrid() : readConcat(), sig = JSON.stringify(d);
+  if (sig === lastSig) return;
+  lastSig = sig;
+  values = d.values; labels = d.labels;
+  valueEl.textContent = fmtVal(values.length ? values[values.length - 1] : null);
+  renderSide(d);
+  warnEl.textContent = d.warn; warnEl.style.display = d.warn ? '' : 'none';
+  if (d.warn && window.console) console.warn('[KPI Box] ' + d.warn);
+  schedule();
+}
+load();
+if (CONFIG.dataSource === 'grid') mstrGridWatch(load, 'kpi-card-' + uid);
+if (window.ResizeObserver) new ResizeObserver(schedule).observe(sparkWrap); else window.addEventListener('resize', schedule);
+if (CONFIG.infoShow && infoBtn) {
+var P = CONFIG.popup;
+var popup = document.createElement('div');
+popup.style.cssText = 'position:fixed;background:#0f1b2d;border:1px solid #2e3f55;box-shadow:0 6px 24px rgba(0,0,0,0.6);border-radius:8px;padding:14px 16px;width:' + P.width + ';max-width:90vw;white-space:normal;line-height:1.5;pointer-events:auto;z-index:9999;display:none;box-sizing:border-box;';
+var popHeader = document.createElement('div'); popHeader.style.cssText = 'display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;gap:8px;';
+var titleWrap = document.createElement('div'); titleWrap.style.cssText = 'display:flex;align-items:center;gap:6px;';
+if (P.titleIcon) { var iconSpan = document.createElement('span'); iconSpan.textContent = P.titleIcon; iconSpan.style.fontSize = '15px'; titleWrap.appendChild(iconSpan); }
+var titleEl = document.createElement('span'); titleEl.textContent = P.title; titleEl.style.cssText = 'font-family:' + P.titleFont + ';font-size:' + P.titleSize + ';font-weight:bold;color:' + P.titleColor + ';letter-spacing:0.03em;'; titleWrap.appendChild(titleEl); popHeader.appendChild(titleWrap);
+var closeBtn = document.createElement('span'); closeBtn.textContent = '×'; closeBtn.style.cssText = 'margin-left:auto;flex-shrink:0;cursor:pointer;font-size:18px;line-height:1;color:#4a6080;padding:0 0 0 8px;transition:color 0.15s ease;'; closeBtn.addEventListener('mouseover', function() { closeBtn.style.color = '#DEDEDE'; }); closeBtn.addEventListener('mouseout', function() { closeBtn.style.color = '#4a6080'; }); closeBtn.addEventListener('click', function(e) { e.stopPropagation(); closePopup(); }); popHeader.appendChild(closeBtn); popup.appendChild(popHeader);
+var popBody = document.createElement('div'); popBody.innerHTML = P.bodyHtml; popBody.style.cssText = 'font-family:' + P.bodyFont + ';font-size:' + P.bodySize + ';color:' + P.bodyColor + ';'; popup.appendChild(popBody);
+if (P.divider && P.sectionShow) { var div2 = document.createElement('div'); div2.style.cssText = 'border-top:1px solid #2e3f55;margin:12px 0;'; popup.appendChild(div2); var secTitle = document.createElement('div'); secTitle.textContent = P.sectionTitle; secTitle.style.cssText = 'font-family:Tahoma,Arial,sans-serif;font-size:' + P.sectionTitleSize + ';color:' + P.sectionTitleColor + ';font-weight:bold;margin-bottom:6px;'; popup.appendChild(secTitle); var secBody = document.createElement('div'); secBody.innerHTML = P.sectionHtml.replace('{VALUE}', statusText || '—'); popup.appendChild(secBody); }
+if (P.linkShow) { var footer = document.createElement('div'); footer.style.cssText = 'margin-top:12px;display:flex;justify-content:flex-end;'; var linkEl = document.createElement('span'); linkEl.textContent = P.linkText; linkEl.style.cssText = 'font-family:Tahoma,Arial,sans-serif;font-size:11px;color:' + P.linkColor + ';white-space:nowrap;cursor:pointer;'; var linkTip = document.createElement('div'); linkTip.textContent = P.linkTooltip; linkTip.style.cssText = 'position:fixed;background:#0f1b2d;border:1px solid #2e3f55;border-radius:4px;padding:5px 9px;font-family:Tahoma,Arial,sans-serif;font-size:11px;color:#9AABB8;pointer-events:none;opacity:0;transition:opacity 0.15s ease;z-index:10000;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,0.5);'; document.body.appendChild(linkTip); linkEl.addEventListener('mousemove', function(e) { linkTip.style.left = (e.clientX+14)+'px'; linkTip.style.top = (e.clientY+14)+'px'; linkTip.style.opacity = '1'; }); linkEl.addEventListener('mouseleave', function() { linkTip.style.opacity = '0'; linkEl.style.color = P.linkColor; }); linkEl.addEventListener('mouseover', function() { linkEl.style.color = P.linkHoverColor; }); footer.appendChild(linkEl); popup.appendChild(footer); }
+document.body.appendChild(popup);
+var isOpen = false;
+function openPopup() { var rect = infoBtn.getBoundingClientRect(); var popupW = parseInt(P.width); var left = rect.right + 8; if (left + popupW > window.innerWidth - 8) left = rect.left - popupW - 8; popup.style.left = left + 'px'; if (CONFIG.infoPosition === 'top-right') { popup.style.top = (rect.bottom + 8) + 'px'; popup.style.bottom = 'auto'; } else { popup.style.top = 'auto'; popup.style.bottom = (window.innerHeight - rect.top + 8) + 'px'; popup.style.display = 'block'; var popRect = popup.getBoundingClientRect(); if (popRect.top < 8) { popup.style.bottom = 'auto'; popup.style.top = (rect.bottom + 8) + 'px'; } } popup.style.display = 'block'; infoBtn.classList.add('kpi-info-active-' + uid); isOpen = true; }
+function closePopup() { popup.style.display = 'none'; infoBtn.classList.remove('kpi-info-active-' + uid); isOpen = false; }
+infoBtn.addEventListener('click', function(e) { e.stopPropagation(); isOpen ? closePopup() : openPopup(); });
+document.addEventListener('click', function(e) { if (isOpen && !popup.contains(e.target)) closePopup(); });
+}
 })();
 </script>
-
 </body>
 </html>

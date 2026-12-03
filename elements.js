@@ -136,7 +136,7 @@ var ELEMENTS = [
   id: 'kpi-box',
   name: 'KPI Box',
   hasPreview: true,
-  description: 'KPI card with sparkline chart, trend indicator (▲/▼) a info popup window.',
+  description: 'KPI card with a bar or line sparkline, trend indicator (▲/▼) and info popup window. Data from separator-joined concats OR straight from a grid on the page (page selectors work).',
   groups: [
     { name: 'Basic', open: true, fields: [
       { key: 'title',          label: 'Title',                     type: 'text',    default: 'Overall Index' },
@@ -146,6 +146,38 @@ var ELEMENTS = [
       { key: 'changeDecimals', label: 'Change % decimal places',   type: 'number',  default: 1, min: 0, max: 4 },
       { key: 'separator',      label: 'Data separator (MSTR concat)', type: 'text', default: ';' },
       { key: 'helpId',         label: 'Help Overlay ID (leave empty to skip)', type: 'text', default: '' },
+    ]},
+    { name: 'Data source', open: true, fields: [
+      { key: 'dataSource',     label: 'Read data from',            type: 'select',  default: 'concat', options: [{v:'concat',l:'MSTR concat metrics (spans below)'},{v:'grid',l:'Grid visualization on the page'}] },
+      { key: 'gridName',       label: 'Grid: title (aria-label)',  type: 'text',    default: 'Visualization 1' },
+      { key: 'gridColumn',     label: 'Grid: value column (header name; empty = 1st metric column)', type: 'text', default: '' },
+      { key: 'gridRowAttr',    label: 'Grid: use only rows where this attribute column (header; empty = all rows) …', type: 'text', default: '' },
+      { key: 'gridRowValue',   label: '… has this value, e.g. Netflix (a period present only with other values counts as 0)', type: 'text', default: '' },
+      { key: 'gridTotalLabel', label: 'Grid: skip rows labelled (Total row; empty = keep all)', type: 'text', default: 'Total' },
+      { key: 'gridEmptyZero',  label: 'Grid: empty cells count as 0', type: 'boolean', default: true },
+      { key: 'gridHide',       label: 'Grid: hide it (stays on the page as data source)', type: 'boolean', default: false },
+    ]},
+    { name: 'Title & value look', open: false, fields: [
+      { key: 'markerStyle',    label: 'Color marker before title', type: 'select',  default: 'none', options: [{v:'none',l:'None'},{v:'square',l:'Square'},{v:'dot',l:'Dot'}] },
+      { key: 'markerColor',    label: 'Marker color',              type: 'color',   default: '#FF7F27' },
+      { key: 'titleColor',     label: 'Title color',               type: 'color',   default: '#919FB4' },
+      { key: 'titleFontSize',  label: 'Title font size (px)',      type: 'number',  default: 11, min: 8, max: 24 },
+      { key: 'valueColor',     label: 'Value color',               type: 'color',   default: '#F4F4F4' },
+      { key: 'valueFontSize',  label: 'Value font size (px)',      type: 'number',  default: 34, min: 14, max: 80 },
+      { key: 'bgColor',        label: 'Background',                type: 'color',   default: '#16161E' },
+      { key: 'bgTransparent',  label: 'Transparent background',    type: 'boolean', default: false },
+      { key: 'borderShow',     label: 'Show border',               type: 'boolean', default: true },
+      { key: 'borderColor',    label: 'Border color',              type: 'color',   default: '#393D52' },
+    ]},
+    { name: 'Change', open: true, fields: [
+      { key: 'changeMode',     label: 'Show change as',            type: 'select',  default: 'percent', options: [{v:'percent',l:'Percent (+3.1%)'},{v:'abs',l:'Difference (+13)'},{v:'none',l:'Do not show'}] },
+      { key: 'changeLag',      label: 'Compare with how many points back', type: 'number', default: 1, min: 1, max: 400 },
+      { key: 'changeArrow',    label: 'Show arrow ▲ / ▼',          type: 'boolean', default: true },
+      { key: 'changePosition', label: 'Position',                  type: 'select',  default: 'next', options: [{v:'next',l:'Next to the value'},{v:'right',l:'Right edge'}] },
+      { key: 'changeColoring', label: 'Change color',              type: 'select',  default: 'direction', options: [{v:'direction',l:'By direction (up / down)'},{v:'single',l:'One color'}] },
+      { key: 'changeColor',    label: 'One color',                 type: 'color',   default: '#DEDEDE' },
+      { key: 'extraText',      label: 'Text before the change, e.g. share — text, {[MSTR field]} or [[Grid column]]; empty = none', type: 'text', default: '' },
+      { key: 'extraColor',     label: 'Text before the change: color', type: 'color', default: '#A0A0A0' },
     ]},
     { name: 'Info icon', open: true, fields: [
       { key: 'infoShow',       label: 'Show info icon (ⓘ)',        type: 'boolean', default: true },
@@ -160,6 +192,13 @@ var ELEMENTS = [
       { key: 'iconSvg',        label: 'Icon SVG (use currentColor)', type: 'svg-input', default: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -960 960 960" width="100%" height="100%" fill="currentColor"><path d="M120-425v-355q0-24 18-42t42-18h270v415H120Zm270-60Zm120-355h270q24 0 42 18t18 42v185H510v-245Zm0 720v-415h330v355q0 24-18 42t-42 18H510ZM120-365h330v245H180q-24 0-42-18t-18-42v-185Zm270 60Zm180-350Zm0 180Zm-390-10h210v-295H180v295Zm390-170h210v-125H570v125Zm0 180v295h210v-295H570ZM180-305v125h210v-125H180Z"/></svg>' },
     ]},
     { name: 'Sparkline', open: true, fields: [
+      { key: 'chartType',       label: 'Chart type',               type: 'select', default: 'bars', options: [{v:'bars',l:'Bars'},{v:'line',l:'Line'}] },
+      { key: 'lineColor',       label: 'Line: color',              type: 'color',  default: '#FF7F27' },
+      { key: 'lineWidth',       label: 'Line: width (px)',         type: 'number', default: 2.5, min: 1, max: 8, step: 0.5 },
+      { key: 'smooth',          label: 'Line: smooth curve',       type: 'boolean', default: true },
+      { key: 'lineGlow',        label: 'Line: glow',               type: 'boolean', default: true },
+      { key: 'areaFill',        label: 'Line: gradient area below', type: 'boolean', default: false },
+      { key: 'lineFromZero',    label: 'Line: scale starts at 0 (off = lowest value)', type: 'boolean', default: false },
       { key: 'barColorDefault', label: 'Default bar color',        type: 'color',  default: '#3E112F' },
       { key: 'barColorLast',    label: 'Last bar color',           type: 'color',  default: '#E20074' },
       { key: 'barRadius',       label: 'Bar corner radius (px)',   type: 'number', default: 1, min: 0, max: 10 },
@@ -200,9 +239,7 @@ var ELEMENTS = [
    Styles are scoped via INSTANCE placeholder (replaced at runtime).
    ═══════════════════════════════════════════════════════════════ */
 .kpi-card-INSTANCE {
-background: #16161E;
 border-radius: 8px;
-border: 1px solid #393D52;
 padding: 12px 14px 10px 14px;
 font-family: Tahoma, Arial, sans-serif;
 color: #fff;
@@ -216,11 +253,15 @@ transition: box-shadow 0.3s ease;
 }
 .kpi-card-INSTANCE:hover { box-shadow: 0 0 14px 3px rgba(255,255,255,0.18); }
 .kpi-header-INSTANCE { display:flex; align-items:center; justify-content:space-between; margin-bottom:4px; flex-shrink:0; }
-.kpi-title-INSTANCE { font-size:11px; color:#919FB4; letter-spacing:1.2px; text-transform:uppercase; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.kpi-title-INSTANCE { letter-spacing:1.2px; text-transform:uppercase; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .kpi-cat-icon-INSTANCE { width:24px; height:24px; flex-shrink:0; color:#919FB4; display:flex; align-items:center; justify-content:center; opacity:0.7; }
 .kpi-value-row-INSTANCE { display:flex; align-items:baseline; gap:10px; margin-bottom:10px; flex-shrink:0; }
-.kpi-value-INSTANCE { font-size:34px; font-weight:bold; color:#F4F4F4; line-height:1.1; }
-.kpi-change-INSTANCE { font-size:13px; font-weight:600; }
+.kpi-value-INSTANCE { white-space:nowrap; font-weight:bold; line-height:1.1; }
+.kpi-side-INSTANCE { font-size:13px; white-space:nowrap; }
+.kpi-side-right-INSTANCE { margin-left:auto; }
+.kpi-marker-INSTANCE { width:0.95em; height:0.95em; flex-shrink:0; margin-right:8px; }
+.kpi-warn-INSTANCE { font-size:11px; color:#D9A441; line-height:1.3; overflow-wrap:anywhere; flex-shrink:0; }
+.kpi-change-INSTANCE { font-weight:600; }
 .kpi-change-pos-INSTANCE { color:#0A769C; }
 .kpi-change-neg-INSTANCE { color:#666699; }
 .kpi-change-flat-INSTANCE { color:#8A9BB0; }
@@ -243,6 +284,8 @@ transition: box-shadow 0.3s ease;
 <span id="mstr-data-x-INSTANCE" style="display:none">{[${v.xData}]}</span>
 <!-- [INPUT][DATA] Metric or Attribute — status/reason text shown in status row and popup section -->
 <span id="mstr-data-status-INSTANCE" style="display:none">{[${v.statusData}]}</span>
+<!-- [INPUT] Text before the change — plain text, MSTR field or [[Grid column]] -->
+<span id="mstr-data-extra-INSTANCE" style="display:none">${c.extraText}</span>
 <div id="kpi-root-INSTANCE"></div>
 <script>
 (function() {
@@ -256,6 +299,38 @@ var CONFIG = {
   thousandSep:    ${JSON.stringify(c.thousandSep)},   // "" = none, " " = space, "," etc.
   changeDecimals: ${c.changeDecimals},
   separator:      ${JSON.stringify(c.separator)},
+  dataSource:     ${JSON.stringify(c.dataSource)},   // 'concat' | 'grid'
+  gridName:       ${JSON.stringify(c.gridName)},
+  gridColumn:     ${JSON.stringify(c.gridColumn)},
+  gridRowAttr:    ${JSON.stringify(c.gridRowAttr)},
+  gridRowValue:   ${JSON.stringify(c.gridRowValue)},
+  gridTotalLabel: ${JSON.stringify(c.gridTotalLabel)},
+  gridEmptyZero:  ${c.gridEmptyZero},
+  gridHide:       ${c.gridHide},
+  markerStyle:    ${JSON.stringify(c.markerStyle)},   // 'none' | 'square' | 'dot'
+  markerColor:    ${JSON.stringify(c.markerColor)},
+  titleColor:     ${JSON.stringify(c.titleColor)},
+  titleFontSize:  ${c.titleFontSize},
+  valueColor:     ${JSON.stringify(c.valueColor)},
+  valueFontSize:  ${c.valueFontSize},
+  bgColor:        ${JSON.stringify(c.bgColor)},
+  bgTransparent:  ${c.bgTransparent},
+  borderShow:     ${c.borderShow},
+  borderColor:    ${JSON.stringify(c.borderColor)},
+  changeMode:     ${JSON.stringify(c.changeMode)},   // 'percent' | 'abs' | 'none'
+  changeLag:      ${c.changeLag},
+  changeArrow:    ${c.changeArrow},
+  changePosition: ${JSON.stringify(c.changePosition)},   // 'next' | 'right'
+  changeColoring: ${JSON.stringify(c.changeColoring)},   // 'direction' | 'single'
+  changeColor:    ${JSON.stringify(c.changeColor)},
+  extraColor:     ${JSON.stringify(c.extraColor)},
+  chartType:      ${JSON.stringify(c.chartType)},   // 'bars' | 'line'
+  lineColor:      ${JSON.stringify(c.lineColor)},
+  lineWidth:      ${c.lineWidth},
+  smooth:         ${c.smooth},
+  lineGlow:       ${c.lineGlow},
+  areaFill:       ${c.areaFill},
+  lineFromZero:   ${c.lineFromZero},
   iconShow:       ${c.iconShow},
   iconSvg:        ${JSON.stringify(c.iconSvg)},
   barColorDefault: ${JSON.stringify(c.barColorDefault)},
@@ -295,26 +370,92 @@ linkHoverColor: ${JSON.stringify(c.popupLinkHoverColor)},
 var uid = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 var styleEl = document.getElementById('style-INSTANCE');
 if (styleEl) { styleEl.id = 'style-' + uid; styleEl.textContent = styleEl.textContent.split('INSTANCE').join(uid); }
-['mstr-data-y-INSTANCE','mstr-data-x-INSTANCE','mstr-data-status-INSTANCE'].forEach(function(id) { var el = document.getElementById(id); if (el) el.id = el.id.split('INSTANCE').join(uid); });
+['mstr-data-y-INSTANCE','mstr-data-x-INSTANCE','mstr-data-status-INSTANCE','mstr-data-extra-INSTANCE'].forEach(function(id) { var el = document.getElementById(id); if (el) el.id = el.id.split('INSTANCE').join(uid); });
 var rootEl = document.getElementById('kpi-root-INSTANCE');
 if (rootEl) rootEl.id = 'kpi-root-' + uid;
 var rawValues = (document.getElementById('mstr-data-y-' + uid) || {}).textContent || '';
 var rawLabels = (document.getElementById('mstr-data-x-' + uid) || {}).textContent || '';
 var statusText = (document.getElementById('mstr-data-status-' + uid) || {}).textContent || '';
-var values = rawValues.split(CONFIG.separator).map(function(v) { return parseFloat(v.trim()); }).filter(function(v) { return !isNaN(v); });
-var allLabels = rawLabels.split(CONFIG.separator).map(function(v) { return v.trim(); }).filter(function(v) { return v.length > 0; });
-var labels = allLabels.length > values.length ? allLabels.slice(allLabels.length - values.length) : allLabels;
-var lastVal = values.length > 0 ? values[values.length - 1] : null;
-var prevVal = values.length > 1 ? values[values.length - 2] : null;
-var changePct = (lastVal !== null && prevVal !== null && prevVal !== 0) ? ((lastVal - prevVal) / Math.abs(prevVal)) * 100 : null;
+var extraText = ((document.getElementById('mstr-data-extra-' + uid) || {}).textContent || '').trim();
+
+/* ── Data: concat spans or a grid → { values, labels, rows (grid rows, null = no row), warn } ── */
+${GRID_JS}
+${PERIOD_JS}
+function readConcat() {
+  var vals = rawValues.split(CONFIG.separator).map(function(v) { return parseFloat(v.trim()); }).filter(function(v) { return !isNaN(v); });
+  var lbls = rawLabels.split(CONFIG.separator).map(function(v) { return v.trim(); }).filter(function(v) { return v.length > 0; });
+  return { values: vals, labels: lbls.length > vals.length ? lbls.slice(lbls.length - vals.length) : lbls, rows: [], warn: '' };
+}
+function gridNum(s) {
+  var pct = s.indexOf('%') >= 0;
+  s = s.replace(/[\\s\\u00a0%]/g, '').replace(/\\u2212/g, '-').replace(/^\\((.*)\\)$/, '-$1');
+  if (/^[-+]?[0-9]{1,3}(,[0-9]{3})+([.][0-9]+)?$/.test(s)) s = s.split(',').join(''); else s = s.replace(',', '.');
+  if (!/^[-+]?([0-9]+([.][0-9]*)?|[.][0-9]+)$/.test(s)) return NaN;
+  return pct && CONFIG.valueIsPercent ? parseFloat(s) / 100 : parseFloat(s);  // "28.1%" is already x100
+}
+function readGrid() {
+  function fail(why) { return { values: [], labels: [], rows: [], warn: why }; }
+  var g = mstrGridRead(CONFIG.gridName, CONFIG.gridEmptyZero, CONFIG.gridHide);
+  if (!g) {
+    if (!window.mstrmojo) return readConcat();  // configurator preview → sample data
+    return fail('Grid "' + CONFIG.gridName + '" not found on this page \\u2014 check its title');
+  }
+  if (!g.rows.length) return fail(g.warn || 'Grid "' + CONFIG.gridName + '" has no rows');
+  var idx = CONFIG.gridColumn ? mstrGridCol(g.cols, CONFIG.gridColumn) : 0;
+  if (idx < 0) return fail('Column "' + CONFIG.gridColumn + '" not in grid "' + CONFIG.gridName + '" (has: ' + g.cols.join(', ') + ')');
+  var ac = g.attrCols || [], li = ac.length - 1, ai = -1, warn = g.warn || '';
+  if (CONFIG.gridRowAttr) {
+    ai = mstrGridCol(ac, CONFIG.gridRowAttr);
+    if (ai < 0) return fail('Attribute "' + CONFIG.gridRowAttr + '" not in grid "' + CONFIG.gridName + '" (has: ' + ac.join(', ') + ')');
+    if (li === ai) li--;  // labels = last attribute column other than the filtered one
+  }
+  var want = String(CONFIG.gridRowValue).trim().toLowerCase(), tot = String(CONFIG.gridTotalLabel || '').trim().toLowerCase();
+  var pts = [], seen = {}, hits = 0, dup = '';
+  g.rows.forEach(function(r) {
+    var lbl = li >= 0 ? r.attrs[li] || '' : '', av = ai >= 0 ? (r.attrs[ai] || '').toLowerCase() : '';
+    if (tot && (lbl.toLowerCase() === tot || (ai >= 0 && av === tot && want !== tot))) return;
+    var key = 'k' + lbl, pt = seen[key];
+    if (!pt) { pt = seen[key] = { x: lbl, p: periodParse(lbl), row: null }; pts.push(pt); }
+    if (ai >= 0 && av !== want) return;
+    if (pt.row) { dup = lbl; return; }
+    pt.row = r; hits++;
+  });
+  if (!hits) return fail(ai >= 0 ? 'No row with ' + CONFIG.gridRowAttr + ' = "' + CONFIG.gridRowValue + '" in grid "' + CONFIG.gridName + '"' : 'Grid "' + CONFIG.gridName + '" has no data rows');
+  if (dup) warn += (warn ? ' | ' : '') + 'More rows for "' + dup + '" \\u2014 only the first one is used; set the row filter';
+  /* recognised periods → always oldest to newest, whatever the grid sort is */
+  if (pts.every(function(q) { return q.p && q.p.kind === pts[0].p.kind; })) pts.sort(function(a, b) { return a.p.no - b.p.no; });
+  var out = { values: [], labels: [], rows: [], cols: g.cols, attrCols: ac, warn: warn };
+  pts.forEach(function(q) {
+    var v = q.row ? gridNum(q.row.vals[idx]) : 0;
+    if (isNaN(v)) return;
+    out.values.push(v); out.labels.push(q.x); out.rows.push(q.row);
+  });
+  if (!out.values.length) out.warn = 'Column "' + g.cols[idx] + '" in grid "' + CONFIG.gridName + '" has no numeric values';
+  return out;
+}
+/* [[Column]] in the text before the change → value from the newest row */
+function fillExtra(d) {
+  return extraText.replace(/\\[\\[([^\\]]+)\\]\\]/g, function(m, col) {
+    col = col.trim();
+    if (!d.cols) return window.mstrmojo ? '\\u2014' : col;  // configurator preview: column name
+    var row = d.rows[d.rows.length - 1], k = mstrGridCol(d.cols, col);
+    if (!row) return '\\u2014';
+    if (k >= 0) return row.vals[k];
+    k = mstrGridCol(d.attrCols, col);
+    return k >= 0 ? row.attrs[k] : '\\u2014';
+  });
+}
+var values = [], labels = [];
 function fmtVal(v) {
-  if (v === null) return '—';
+  if (v === null || v === undefined) return '—';
   var str = (CONFIG.valueIsPercent ? v * 100 : v).toFixed(CONFIG.valueDecimals);
   if (CONFIG.thousandSep) { var parts = str.split('.'); parts[0] = parts[0].replace(/\\B(?=(\\d{3})+(?!\\d))/g, CONFIG.thousandSep); str = parts.join('.'); }
   return str + (CONFIG.valueIsPercent ? '%' : '');
 }
 var INFO_SVG = '<svg viewBox="0 0 22 22" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg"><circle cx="11" cy="11" r="10" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="11" cy="7" r="1.2" fill="currentColor"/><rect x="10" y="9.8" width="2" height="6" rx="1" fill="currentColor"/></svg>';
 var card = document.createElement('div'); card.className = 'kpi-card-' + uid;
+card.style.background = CONFIG.bgTransparent ? 'transparent' : CONFIG.bgColor;
+card.style.border = CONFIG.borderShow ? '1px solid ' + CONFIG.borderColor : 'none';
 ${c.helpId ? `card.setAttribute('data-help-id', ${JSON.stringify(c.helpId)});` : ''}
 var infoBtn = null;
 if (CONFIG.infoShow && CONFIG.infoPosition === 'top-right') {
@@ -324,18 +465,26 @@ if (CONFIG.infoShow && CONFIG.infoPosition === 'top-right') {
 }
 var header = document.createElement('div'); header.className = 'kpi-header-' + uid;
 if (CONFIG.infoShow && CONFIG.infoPosition === 'top-right') header.style.justifyContent = 'flex-start';
-var title = document.createElement('div'); title.className = 'kpi-title-' + uid; title.textContent = CONFIG.title; header.appendChild(title);
+if (CONFIG.markerStyle !== 'none') {
+  header.style.justifyContent = 'flex-start';
+  var marker = document.createElement('span'); marker.className = 'kpi-marker-' + uid;
+  marker.style.cssText = 'font-size:' + CONFIG.titleFontSize + 'px;background:' + CONFIG.markerColor + ';border-radius:' + (CONFIG.markerStyle === 'dot' ? '50%' : '3px') + ';';
+  header.appendChild(marker);
+}
+var title = document.createElement('div'); title.className = 'kpi-title-' + uid; title.textContent = CONFIG.title; title.style.fontSize = CONFIG.titleFontSize + 'px'; title.style.color = CONFIG.titleColor; header.appendChild(title);
 if (CONFIG.iconShow && CONFIG.iconSvg) {
   var catIcon = document.createElement('div'); catIcon.className = 'kpi-cat-icon-' + uid; catIcon.innerHTML = CONFIG.iconSvg;
   if (CONFIG.infoShow && CONFIG.infoPosition === 'top-right') catIcon.style.cssText = 'margin-left:10px;margin-right:30px;flex-shrink:0;';
+  else if (CONFIG.markerStyle !== 'none') catIcon.style.marginLeft = 'auto';
   header.appendChild(catIcon);
 }
 card.appendChild(header);
 var valueRow = document.createElement('div'); valueRow.className = 'kpi-value-row-' + uid;
-var valueEl = document.createElement('span'); valueEl.className = 'kpi-value-' + uid; valueEl.textContent = fmtVal(lastVal); valueRow.appendChild(valueEl);
-if (changePct !== null) { var changeEl = document.createElement('span'); var changeClass = changePct > 0 ? 'kpi-change-pos-' : changePct < 0 ? 'kpi-change-neg-' : 'kpi-change-flat-'; changeEl.className = 'kpi-change-' + uid + ' ' + changeClass + uid; var arrow = changePct > 0 ? '▲' : changePct < 0 ? '▼' : '■'; changeEl.textContent = arrow + ' ' + (changePct >= 0 ? '+' : '') + changePct.toFixed(CONFIG.changeDecimals) + '%'; valueRow.appendChild(changeEl); }
-card.appendChild(valueRow);
-var sparkWrap = document.createElement('div'); sparkWrap.className = 'kpi-sparkline-' + uid;
+var valueEl = document.createElement('span'); valueEl.className = 'kpi-value-' + uid; valueEl.style.fontSize = CONFIG.valueFontSize + 'px'; valueEl.style.color = CONFIG.valueColor; valueRow.appendChild(valueEl);
+var sideEl = document.createElement('span'); sideEl.className = 'kpi-side-' + uid + (CONFIG.changePosition === 'right' ? ' kpi-side-right-' + uid : ''); valueRow.appendChild(sideEl);
+var warnEl = document.createElement('div'); warnEl.className = 'kpi-warn-' + uid; warnEl.style.display = 'none';
+card.appendChild(valueRow); card.appendChild(warnEl);
+var sparkWrap = document.createElement('div'); sparkWrap.className = 'kpi-sparkline-' + uid; if (CONFIG.chartType === 'line') sparkWrap.style.margin = '0';
 var sparkSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); sparkSvg.setAttribute('width','100%'); sparkSvg.setAttribute('height','100%'); sparkSvg.setAttribute('preserveAspectRatio','none'); sparkWrap.appendChild(sparkSvg); card.appendChild(sparkWrap);
 if (CONFIG.statusShow) {
   var statusDivider = document.createElement('div'); statusDivider.className = 'kpi-divider-' + uid; card.appendChild(statusDivider);
@@ -348,36 +497,107 @@ if (CONFIG.statusShow) {
 }
 rootEl.appendChild(card);
 var sparkTip = document.createElement('div'); sparkTip.className = 'kpi-spark-tip-' + uid; document.body.appendChild(sparkTip);
-requestAnimationFrame(function() {
-if (values.length === 0) return;
-var w = sparkWrap.clientWidth || 200; var h = sparkWrap.clientHeight || 36;
-sparkSvg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
-var maxV = Math.max.apply(null, values); var range = maxV || 1;
-var slotW = w / values.length; var barW = Math.max(2, slotW - CONFIG.barGap);
-var barMeta = []; var svgContent = '';
-for (var i = 0; i < values.length; i++) {
-var barH = (values[i] / range) * (h - 2) + 2; var slotX = i * slotW;
-var x = slotX + (slotW - barW) / 2; var isLast = (i === values.length - 1);
-var fill = isLast ? CONFIG.barColorLast : CONFIG.barColorDefault;
-svgContent += '<rect x="' + x + '" y="' + (h - barH) + '" width="' + barW + '" height="' + barH + '" fill="' + fill + '" rx="' + CONFIG.barRadius + '" style="cursor:pointer"/>';
-barMeta.push({ x: slotX, w: slotW });
+function renderSide(d) {
+  var n = values.length, lag = Math.max(1, Math.round(CONFIG.changeLag) || 1);
+  var last = n ? values[n - 1] : null, prev = n > lag ? values[n - 1 - lag] : null, diff = null, text = '';
+  if (prev !== null && CONFIG.changeMode === 'percent' && prev !== 0) { diff = (last - prev) / Math.abs(prev) * 100; text = diff.toFixed(CONFIG.changeDecimals) + '%'; }
+  if (prev !== null && CONFIG.changeMode === 'abs') { diff = last - prev; text = fmtVal(diff); if (CONFIG.valueIsPercent) text = text.replace('%', ' pp'); }
+  sideEl.textContent = '';
+  var extra = fillExtra(d);
+  if (extra) { var ex = document.createElement('span'); ex.textContent = extra + (diff !== null ? ' \\u00b7 ' : ''); ex.style.color = CONFIG.extraColor; ex.style.whiteSpace = 'pre'; sideEl.appendChild(ex); }
+  if (diff === null) return;
+  var ch = document.createElement('span'); ch.className = 'kpi-change-' + uid + ' ' + (diff > 0 ? 'kpi-change-pos-' : diff < 0 ? 'kpi-change-neg-' : 'kpi-change-flat-') + uid;
+  ch.textContent = (CONFIG.changeArrow ? (diff > 0 ? '▲ ' : diff < 0 ? '▼ ' : '■ ') : '') + (diff >= 0 ? '+' : '') + text;
+  if (CONFIG.changeColoring === 'single') ch.style.color = CONFIG.changeColor;
+  sideEl.appendChild(ch);
 }
-sparkSvg.innerHTML = svgContent;
+function linePath(p) {
+  var d = 'M' + p[0].x + ',' + p[0].y, k;
+  if (!CONFIG.smooth || p.length < 3) { for (k = 1; k < p.length; k++) d += 'L' + p[k].x + ',' + p[k].y; return d; }
+  /* monotone cubic (Fritsch–Carlson) — smooth, never overshoots the data */
+  var m = [], tg = [], len = p.length;
+  for (k = 0; k < len - 1; k++) m[k] = (p[k + 1].y - p[k].y) / (p[k + 1].x - p[k].x);
+  tg[0] = m[0]; tg[len - 1] = m[len - 2];
+  for (k = 1; k < len - 1; k++) tg[k] = m[k - 1] * m[k] <= 0 ? 0 : (m[k - 1] + m[k]) / 2;
+  for (k = 0; k < len - 1; k++) {
+    if (m[k] === 0) { tg[k] = 0; tg[k + 1] = 0; continue; }
+    var a = tg[k] / m[k], b = tg[k + 1] / m[k], s = a * a + b * b;
+    if (s > 9) { var q = 3 / Math.sqrt(s); tg[k] = q * a * m[k]; tg[k + 1] = q * b * m[k]; }
+  }
+  for (k = 0; k < len - 1; k++) {
+    var h = (p[k + 1].x - p[k].x) / 3;
+    d += 'C' + (p[k].x + h) + ',' + (p[k].y + tg[k] * h) + ',' + (p[k + 1].x - h) + ',' + (p[k + 1].y - tg[k + 1] * h) + ',' + p[k + 1].x + ',' + p[k + 1].y;
+  }
+  return d;
+}
+var w = 200, h = 36, barMeta = [], linePts = [], hoverDot = null;
+function drawLine() {
+  var lo = Math.min.apply(null, values), hi = Math.max.apply(null, values), n = values.length;
+  if (CONFIG.lineFromZero) { lo = Math.min(0, lo); hi = Math.max(0, hi); }
+  var padX = CONFIG.lineWidth / 2 + 3, padY = CONFIG.lineWidth / 2 + (CONFIG.lineGlow ? 8 : 4), inW = Math.max(1, w - 2 * padX), inH = Math.max(1, h - 2 * padY);
+  linePts = values.map(function(v, i) { return { x: n > 1 ? padX + inW * i / (n - 1) : w / 2, y: hi > lo ? padY + inH * (hi - v) / (hi - lo) : h / 2 }; });
+  var col = CONFIG.lineColor, glow = CONFIG.lineGlow ? 'filter:drop-shadow(0 0 5px ' + col + ');' : '', out = '';
+  var path = linePath(linePts);
+  if (CONFIG.areaFill && n > 1) out += '<defs><linearGradient id="kpi-grad-' + uid + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + col + '" stop-opacity="0.35"/><stop offset="1" stop-color="' + col + '" stop-opacity="0"/></linearGradient></defs><path d="' + path + 'L' + linePts[n - 1].x + ',' + h + 'L' + linePts[0].x + ',' + h + 'Z" fill="url(#kpi-grad-' + uid + ')"/>';
+  if (n > 1) out += '<path d="' + path + '" fill="none" stroke="' + col + '" stroke-width="' + CONFIG.lineWidth + '" stroke-linecap="round" stroke-linejoin="round" style="' + glow + '"/>';
+  out += '<circle cx="' + linePts[n - 1].x + '" cy="' + linePts[n - 1].y + '" r="' + (CONFIG.lineWidth / 2 + 2) + '" fill="' + col + '" style="' + (n > 1 ? 'opacity:0' : glow) + '"/>';
+  out += '<rect x="0" y="0" width="' + w + '" height="' + h + '" fill="transparent"/>';  // hover works anywhere in the chart
+  sparkSvg.innerHTML = out;
+  hoverDot = n > 1 ? sparkSvg.querySelector('circle') : null;
+  linePts.forEach(function(p, i) {
+    var left = i ? (linePts[i - 1].x + p.x) / 2 : 0, right = i < n - 1 ? (p.x + linePts[i + 1].x) / 2 : w;
+    barMeta.push({ x: left, w: right - left, cx: p.x });
+  });
+}
+function draw() {
+  hideTip(); barMeta = []; hoverDot = null; sparkSvg.innerHTML = '';
+  if (values.length === 0) return;
+  w = sparkWrap.clientWidth || 200; h = sparkWrap.clientHeight || 36;
+  sparkSvg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+  if (CONFIG.chartType === 'line') { drawLine(); return; }
+  var maxV = Math.max.apply(null, values), range = maxV || 1, slotW = w / values.length, barW = Math.max(2, slotW - CONFIG.barGap), svgContent = '';
+  for (var i = 0; i < values.length; i++) {
+    var barH = (values[i] / range) * (h - 2) + 2, slotX = i * slotW, x = slotX + (slotW - barW) / 2;
+    var fill = i === values.length - 1 ? CONFIG.barColorLast : CONFIG.barColorDefault;
+    svgContent += '<rect x="' + x + '" y="' + (h - barH) + '" width="' + barW + '" height="' + barH + '" fill="' + fill + '" rx="' + CONFIG.barRadius + '" style="cursor:pointer"/>';
+    barMeta.push({ x: slotX, w: slotW, cx: slotX + slotW / 2 });
+  }
+  sparkSvg.innerHTML = svgContent;
+}
+function hideTip() { sparkTip.style.opacity = '0'; activeIdx = -1; if (hoverDot) hoverDot.style.opacity = '0'; }
 var activeIdx = -1;
 sparkSvg.addEventListener('mousemove', function(e) {
 var rect = sparkSvg.getBoundingClientRect(); var scaleX = w / rect.width; var mouseX = (e.clientX - rect.left) * scaleX;
 var idx = -1; for (var j = 0; j < barMeta.length; j++) { if (mouseX >= barMeta[j].x && mouseX <= barMeta[j].x + barMeta[j].w) { idx = j; break; } }
 if (idx < 0 || idx === activeIdx) return; activeIdx = idx;
+if (hoverDot) { hoverDot.setAttribute('cx', linePts[idx].x); hoverDot.setAttribute('cy', linePts[idx].y); hoverDot.style.opacity = '1'; }
 var lbl = labels[idx] || ''; var val = fmtVal(values[idx]);
 sparkTip.innerHTML = '<span class="kpi-spark-tip-lbl-' + uid + '">' + lbl + '</span><span class="kpi-spark-tip-val-' + uid + '">' + val + '</span>';
 sparkTip.style.opacity = '1';
-var wrapRect = sparkWrap.getBoundingClientRect(); var barCenterPx = (barMeta[idx].x + barMeta[idx].w / 2) / scaleX;
+var wrapRect = sparkWrap.getBoundingClientRect(); var barCenterPx = barMeta[idx].cx / scaleX;
 var tipW = sparkTip.offsetWidth; var tipH = sparkTip.offsetHeight; var tipLeft = wrapRect.left + barCenterPx - tipW / 2;
 if (tipLeft < 4) tipLeft = 4; if (tipLeft + tipW > window.innerWidth - 4) tipLeft = window.innerWidth - tipW - 4;
 sparkTip.style.left = tipLeft + 'px'; sparkTip.style.top = (wrapRect.top - tipH - 6) + 'px';
 });
-sparkSvg.addEventListener('mouseleave', function() { sparkTip.style.opacity = '0'; activeIdx = -1; });
-});
+sparkSvg.addEventListener('mouseleave', hideTip);
+
+/* ── Load data, re-load when the source grid re-renders (page selector / filter change) ── */
+var lastSig = null, rafId = 0;
+function schedule() { cancelAnimationFrame(rafId); rafId = requestAnimationFrame(draw); }
+function load() {
+  var d = CONFIG.dataSource === 'grid' ? readGrid() : readConcat(), sig = JSON.stringify(d);
+  if (sig === lastSig) return;
+  lastSig = sig;
+  values = d.values; labels = d.labels;
+  valueEl.textContent = fmtVal(values.length ? values[values.length - 1] : null);
+  renderSide(d);
+  warnEl.textContent = d.warn; warnEl.style.display = d.warn ? '' : 'none';
+  if (d.warn && window.console) console.warn('[KPI Box] ' + d.warn);
+  schedule();
+}
+load();
+if (CONFIG.dataSource === 'grid') mstrGridWatch(load, 'kpi-card-' + uid);
+if (window.ResizeObserver) new ResizeObserver(schedule).observe(sparkWrap); else window.addEventListener('resize', schedule);
 if (CONFIG.infoShow && infoBtn) {
 var P = CONFIG.popup;
 var popup = document.createElement('div');
