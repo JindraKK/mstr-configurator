@@ -168,6 +168,7 @@ var ELEMENTS = [
       { key: 'bgTransparent',  label: 'Transparent background',    type: 'boolean', default: false },
       { key: 'borderShow',     label: 'Show border',               type: 'boolean', default: true },
       { key: 'borderColor',    label: 'Border color',              type: 'color',   default: '#393D52' },
+      { key: 'hoverGlow',      label: 'Glow around the card on hover', type: 'boolean', default: true },
     ]},
     { name: 'Change', open: true, fields: [
       { key: 'changeMode',     label: 'Show change as',            type: 'select',  default: 'percent', options: [{v:'percent',l:'Percent (+3.1%)'},{v:'abs',l:'Difference (+13)'},{v:'none',l:'Do not show'}] },
@@ -251,7 +252,7 @@ display: flex; flex-direction: column;
 overflow: hidden; min-height: 0;
 transition: box-shadow 0.3s ease;
 }
-.kpi-card-INSTANCE:hover { box-shadow: 0 0 14px 3px rgba(255,255,255,0.18); }
+.kpi-hover-INSTANCE:hover { box-shadow: 0 0 14px 3px rgba(255,255,255,0.18); }
 .kpi-header-INSTANCE { display:flex; align-items:center; justify-content:space-between; margin-bottom:4px; flex-shrink:0; }
 .kpi-title-INSTANCE { letter-spacing:1.2px; text-transform:uppercase; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .kpi-cat-icon-INSTANCE { width:24px; height:24px; flex-shrink:0; color:#919FB4; display:flex; align-items:center; justify-content:center; opacity:0.7; }
@@ -317,6 +318,7 @@ var CONFIG = {
   bgTransparent:  ${c.bgTransparent},
   borderShow:     ${c.borderShow},
   borderColor:    ${JSON.stringify(c.borderColor)},
+  hoverGlow:      ${c.hoverGlow},   // glow around the card on mouse-over
   changeMode:     ${JSON.stringify(c.changeMode)},   // 'percent' | 'abs' | 'none'
   changeLag:      ${c.changeLag},
   changeArrow:    ${c.changeArrow},
@@ -453,7 +455,7 @@ function fmtVal(v) {
   return str + (CONFIG.valueIsPercent ? '%' : '');
 }
 var INFO_SVG = '<svg viewBox="0 0 22 22" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg"><circle cx="11" cy="11" r="10" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="11" cy="7" r="1.2" fill="currentColor"/><rect x="10" y="9.8" width="2" height="6" rx="1" fill="currentColor"/></svg>';
-var card = document.createElement('div'); card.className = 'kpi-card-' + uid;
+var card = document.createElement('div'); card.className = 'kpi-card-' + uid + (CONFIG.hoverGlow ? ' kpi-hover-' + uid : '');
 card.style.background = CONFIG.bgTransparent ? 'transparent' : CONFIG.bgColor;
 card.style.border = CONFIG.borderShow ? '1px solid ' + CONFIG.borderColor : 'none';
 ${c.helpId ? `card.setAttribute('data-help-id', ${JSON.stringify(c.helpId)});` : ''}
