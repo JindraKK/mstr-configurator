@@ -12,6 +12,7 @@
 .kpb-dot-INSTANCE { width:9px; height:9px; border-radius:50%; flex-shrink:0; }
 .kpb-title-INSTANCE { letter-spacing:1.5px; text-transform:uppercase; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .kpb-value-INSTANCE { font-weight:bold; line-height:1.1; white-space:nowrap; margin-top:6px; }
+.kpb-change-INSTANCE { margin-top:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex-shrink:0; }
 .kpb-div-INSTANCE { height:1px; margin:14px 0 12px; flex-shrink:0; }
 .kpb-rows-INSTANCE { display:flex; flex-direction:column; min-width:0; }
 .kpb-row-INSTANCE { min-width:0; }
@@ -61,6 +62,16 @@ var CONFIG = {
   pctDecimals:    1,
   showRowValue:   true,
   showPct:        true,
+  changeMode:     "none",   // 'none' | 'abs' | 'percent' | 'both' — change of the total between two grid rows
+  changeLag:      1,                   // compare with how many rows back
+  changeText:     "vs [[Period]]",  // [[Period]] = label of the compared row
+  changeArrow:    true,
+  changeDecimals: 1,
+  changeFontSize: 13,
+  changeUpColor:  "#24DBC9",
+  changeDownColor: "#E0157A",
+  changeFlatColor: "#ABABAB",
+  changeTextColor: "#ABABAB",
   valueFontSize:  44,
   titleFontSize:  12,
   rowFontSize:    13,
@@ -189,16 +200,24 @@ function mstrGridWatch(fn, ownClass) {
     }
   }).observe(document.body, { childList: true, subtree: true, characterData: true });
 }
+/* configurator preview (no grid there): made-up previous value so the change line is visible */
+function previewData() {
+  var t = parseNum(FIELDS.total);
+  return { total: FIELDS.total, rows: FIELDS.rows, warn: '', prev: isNaN(t) ? null : { raw: String(Math.round(t * 0.97) - 1), label: '2026-W47' } };
+}
 function readData() {
   if (CONFIG.dataSource !== 'grid') return FIELDS;
   var g = mstrGridRead(CONFIG.gridName, true, CONFIG.gridHide);
-  if (!g) return window.mstrmojo ? { total: '', rows: [], warn: 'Grid "' + CONFIG.gridName + '" not found on this page \u2014 check its title' } : FIELDS;
-  var row = g.rows.length ? g.rows[CONFIG.gridRow === 'first' ? 0 : g.rows.length - 1] : null, missing = [];
+  if (!g) return window.mstrmojo ? { total: '', rows: [], warn: 'Grid "' + CONFIG.gridName + '" not found on this page \u2014 check its title' } : previewData();
+  var first = CONFIG.gridRow === 'first', at = first ? 0 : g.rows.length - 1, row = g.rows[at] || null, missing = [];
   function val(col) { var k = mstrGridCol(g.cols, col); if (k < 0) missing.push(col); return k < 0 || !row ? '' : row.vals[k]; }
   var total = CONFIG.totalColumn ? val(CONFIG.totalColumn) : '';
   var rws = CONFIG.rows.map(function(rs, i) { return rs.column ? { raw: val(rs.column), label: FIELDS.rows[i].label || rs.column } : { raw: '', label: '' }; });
-  var warn = g.warn || (missing.length ? 'Not in grid "' + CONFIG.gridName + '": ' + missing.join(', ') : g.rows.length > 1 ? 'Grid has ' + g.rows.length + ' rows \u2014 using the ' + CONFIG.gridRow + ' one' : '');
-  return { total: total, rows: rws, warn: warn };
+  var warn = g.warn || (missing.length ? 'Not in grid "' + CONFIG.gridName + '": ' + missing.join(', ') 
+    : CONFIG.changeMode === 'none' && g.rows.length > 1 ? 'Grid has ' + g.rows.length + ' rows \u2014 using the ' + CONFIG.gridRow + ' one' : '');
+  /* compared row: changeLag rows before the current one (null when the grid has too few rows → no change line) */
+  var old = g.rows[first ? at + CONFIG.changeLag : at - CONFIG.changeLag], k = mstrGridCol(g.cols, CONFIG.totalColumn);
+  return { total: total, rows: rws, warn: warn, prev: old && k >= 0 ? { raw: old.vals[k], label: old.label } : null };
 }
 
 function mount(data) {
@@ -229,9 +248,22 @@ title.style.fontSize = CONFIG.titleFontSize + 'px'; title.style.color = CONFIG.t
 var valueEl = div('kpb-value', card); valueEl.textContent = fmt(rawTotal, total);
 valueEl.style.color = CONFIG.valueColor;
 
+var prevNum = data.prev ? parseNum(data.prev.raw) : NaN;
+if (CONFIG.changeMode !== 'none' && !isNaN(total) && !isNaN(prevNum)) {
+  var diff = total - prevNum, sign = diff > 0 ? '+' : diff < 0 ? '\u2212' : '';
+  var absT = sign + (CONFIG.valueFormat === 'compact' ? fmtCompact(Math.abs(diff)) : fmtFull(Math.abs(diff)));
+  var pctT = prevNum === 0 ? (diff === 0 ? '0%' : 'N/A') : sign + Math.abs(diff / prevNum * 100).toFixed(CONFIG.changeDecimals) + '%';
+  var chEl = div('kpb-change', card); chEl.style.fontSize = CONFIG.changeFontSize + 'px';
+  var chVal = div('kpb-chval', chEl, 'span');
+  chVal.style.color = diff > 0 ? CONFIG.changeUpColor : diff < 0 ? CONFIG.changeDownColor : CONFIG.changeFlatColor;
+  chVal.textContent = (CONFIG.changeArrow && diff ? (diff > 0 ? '\u25B2 ' : '\u25BC ') : '') + (CONFIG.changeMode === 'abs' ? absT : CONFIG.changeMode === 'percent' ? pctT : absT + ' \u00B7 ' + pctT);
+  var chText = CONFIG.changeText.split('[[Period]]').join(data.prev.label).trim();
+  if (chText) { var chT = div('kpb-chtext', chEl, 'span'); chT.textContent = ' ' + chText; chT.style.color = CONFIG.changeTextColor; }
+}
+
 if (rows.length) {
   if (CONFIG.dividerShow) { var hr = div('kpb-div', card); hr.style.background = CONFIG.dividerColor; }
-  else valueEl.style.marginBottom = '12px';
+  else (chEl || valueEl).style.marginBottom = '12px';
   var list = div('kpb-rows', card);
   list.style.gap = CONFIG.rowGap + 'px';
   list.style.fontSize = CONFIG.rowFontSize + 'px';

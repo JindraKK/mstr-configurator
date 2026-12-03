@@ -3992,7 +3992,7 @@ if (useGrid && window.mstrmojo) mstrGridWatch(function() { readGrid(); renderVal
   name: 'KPI Breakdown',
   hasPreview: true,
   description: 'Headline total with up to five sub-rows (label, value, share of the total as a bar). Percentages are calculated automatically. Data from MSTR metric fields or from a grid on the page (page selectors work).',
-  effectDescription: 'One big headline value (the total) with a colored dot and title, then a divider and up to five rows. Each row shows a label, its value and its share of the total (value ÷ total) as a percentage and a horizontal bar. Percentages can also be calculated from the sum of the rows instead. Row labels can be plain text or MSTR fields. A row whose MSTR metric is left empty is hidden.',
+  effectDescription: 'One big headline value (the total) with a colored dot and title, then a divider and up to five rows. Each row shows a label, its value and its share of the total (value ÷ total) as a percentage and a horizontal bar. Percentages can also be calculated from the sum of the rows instead. Row labels can be plain text or MSTR fields. With a grid that has one row per period, the change of the total against an earlier row can be shown under it. A row whose MSTR metric is left empty is hidden.',
   groups: [
     { name: 'Basic', open: true, fields: [
       { key: 'title',          label: 'Title',                        type: 'text',    default: 'Customer Count' },
@@ -4005,9 +4005,21 @@ if (useGrid && window.mstrmojo) mstrGridWatch(function() { readGrid(); renderVal
     { name: 'Data source', open: true, fields: [
       { key: 'dataSource',     label: 'Read data from',               type: 'select',  default: 'fields', options: [{v:'fields',l:'MSTR metric fields (spans below)'},{v:'grid',l:'Grid visualization on the page'}] },
       { key: 'gridName',       label: 'Grid: title (aria-label)',     type: 'text',    default: 'DS Customers KPI' },
-      { key: 'gridRow',        label: 'Grid: which row',              type: 'select',  default: 'last', options: [{v:'last',l:'Last row (one-row grid, or Total at the bottom)'},{v:'first',l:'First row (Total at the top)'}] },
+      { key: 'gridRow',        label: 'Grid: which row',              type: 'select',  default: 'last', options: [{v:'last',l:'Last row (newest period / Total at the bottom)'},{v:'first',l:'First row (newest period / Total at the top)'}] },
       { key: 'totalColumn',    label: 'Grid: headline total column (header name)', type: 'text', default: 'Customers' },
       { key: 'gridHide',       label: 'Grid: hide it (stays on the page as data source)', type: 'boolean', default: false },
+    ]},
+    { name: 'Change', open: true, fields: [
+      { key: 'changeMode',     label: 'Show change under the total as (needs a grid with one row per period)', type: 'select', default: 'none', options: [{v:'none',l:'Do not show'},{v:'abs',l:'Difference (+46)'},{v:'percent',l:'Percent (+3.1%)'},{v:'both',l:'Difference and percent (+46 · +3.1%)'}] },
+      { key: 'changeLag',      label: 'Compare with how many rows back', type: 'number', default: 1, min: 1, max: 400 },
+      { key: 'changeText',     label: 'Text after the change; [[Period]] = label of the compared row, empty = none', type: 'text', default: 'vs [[Period]]' },
+      { key: 'changeArrow',    label: 'Show arrow ▲ / ▼',             type: 'boolean', default: true },
+      { key: 'changeDecimals', label: 'Change percent decimal places', type: 'number', default: 1, min: 0, max: 3 },
+      { key: 'changeFontSize', label: 'Change font size (px)',        type: 'number',  default: 13, min: 8, max: 24 },
+      { key: 'changeUpColor',  label: 'Increase color',               type: 'color',   default: '#24DBC9' },
+      { key: 'changeDownColor', label: 'Decrease color',              type: 'color',   default: '#E0157A' },
+      { key: 'changeFlatColor', label: 'No change color',             type: 'color',   default: '#ABABAB' },
+      { key: 'changeTextColor', label: 'Text after the change: color', type: 'color',  default: '#ABABAB' },
     ]},
     { name: 'Rows', open: true, fields: [
       { key: 'row1Label',      label: 'Row 1 label (text or MSTR field; grid: empty = column name)', type: 'text',  default: 'With option' },
@@ -4093,6 +4105,7 @@ if (useGrid && window.mstrmojo) mstrGridWatch(function() { readGrid(); renderVal
 .kpb-dot-INSTANCE { width:9px; height:9px; border-radius:50%; flex-shrink:0; }
 .kpb-title-INSTANCE { letter-spacing:1.5px; text-transform:uppercase; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .kpb-value-INSTANCE { font-weight:bold; line-height:1.1; white-space:nowrap; margin-top:6px; }
+.kpb-change-INSTANCE { margin-top:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex-shrink:0; }
 .kpb-div-INSTANCE { height:1px; margin:14px 0 12px; flex-shrink:0; }
 .kpb-rows-INSTANCE { display:flex; flex-direction:column; min-width:0; }
 .kpb-row-INSTANCE { min-width:0; }
@@ -4134,6 +4147,16 @@ var CONFIG = {
   pctDecimals:    ${c.pctDecimals},
   showRowValue:   ${c.showRowValue},
   showPct:        ${c.showPct},
+  changeMode:     ${JSON.stringify(c.changeMode)},   // 'none' | 'abs' | 'percent' | 'both' — change of the total between two grid rows
+  changeLag:      ${c.changeLag},                   // compare with how many rows back
+  changeText:     ${JSON.stringify(c.changeText)},  // [[Period]] = label of the compared row
+  changeArrow:    ${c.changeArrow},
+  changeDecimals: ${c.changeDecimals},
+  changeFontSize: ${c.changeFontSize},
+  changeUpColor:  ${JSON.stringify(c.changeUpColor)},
+  changeDownColor: ${JSON.stringify(c.changeDownColor)},
+  changeFlatColor: ${JSON.stringify(c.changeFlatColor)},
+  changeTextColor: ${JSON.stringify(c.changeTextColor)},
   valueFontSize:  ${c.valueFontSize},
   titleFontSize:  ${c.titleFontSize},
   rowFontSize:    ${c.rowFontSize},
@@ -4182,16 +4205,24 @@ function fmt(raw, num) { return isNaN(num) ? (raw || '\\u2014') : CONFIG.valueFo
 /* metric spans — read once (they also serve as preview data in grid mode) */
 var FIELDS = { total: grab('t'), rows: [1, 2, 3, 4, 5].map(function(i) { return { raw: grab('r' + i), label: grab('l' + i) }; }), warn: '' };
 ${GRID_JS}
+/* configurator preview (no grid there): made-up previous value so the change line is visible */
+function previewData() {
+  var t = parseNum(FIELDS.total);
+  return { total: FIELDS.total, rows: FIELDS.rows, warn: '', prev: isNaN(t) ? null : { raw: String(Math.round(t * 0.97) - 1), label: '2026-W47' } };
+}
 function readData() {
   if (CONFIG.dataSource !== 'grid') return FIELDS;
   var g = mstrGridRead(CONFIG.gridName, true, CONFIG.gridHide);
-  if (!g) return window.mstrmojo ? { total: '', rows: [], warn: 'Grid "' + CONFIG.gridName + '" not found on this page \\u2014 check its title' } : FIELDS;
-  var row = g.rows.length ? g.rows[CONFIG.gridRow === 'first' ? 0 : g.rows.length - 1] : null, missing = [];
+  if (!g) return window.mstrmojo ? { total: '', rows: [], warn: 'Grid "' + CONFIG.gridName + '" not found on this page \\u2014 check its title' } : previewData();
+  var first = CONFIG.gridRow === 'first', at = first ? 0 : g.rows.length - 1, row = g.rows[at] || null, missing = [];
   function val(col) { var k = mstrGridCol(g.cols, col); if (k < 0) missing.push(col); return k < 0 || !row ? '' : row.vals[k]; }
   var total = CONFIG.totalColumn ? val(CONFIG.totalColumn) : '';
   var rws = CONFIG.rows.map(function(rs, i) { return rs.column ? { raw: val(rs.column), label: FIELDS.rows[i].label || rs.column } : { raw: '', label: '' }; });
-  var warn = g.warn || (missing.length ? 'Not in grid "' + CONFIG.gridName + '": ' + missing.join(', ') : g.rows.length > 1 ? 'Grid has ' + g.rows.length + ' rows \\u2014 using the ' + CONFIG.gridRow + ' one' : '');
-  return { total: total, rows: rws, warn: warn };
+  var warn = g.warn || (missing.length ? 'Not in grid "' + CONFIG.gridName + '": ' + missing.join(', ') 
+    : CONFIG.changeMode === 'none' && g.rows.length > 1 ? 'Grid has ' + g.rows.length + ' rows \\u2014 using the ' + CONFIG.gridRow + ' one' : '');
+  /* compared row: changeLag rows before the current one (null when the grid has too few rows → no change line) */
+  var old = g.rows[first ? at + CONFIG.changeLag : at - CONFIG.changeLag], k = mstrGridCol(g.cols, CONFIG.totalColumn);
+  return { total: total, rows: rws, warn: warn, prev: old && k >= 0 ? { raw: old.vals[k], label: old.label } : null };
 }
 
 function mount(data) {
@@ -4222,9 +4253,22 @@ title.style.fontSize = CONFIG.titleFontSize + 'px'; title.style.color = CONFIG.t
 var valueEl = div('kpb-value', card); valueEl.textContent = fmt(rawTotal, total);
 valueEl.style.color = CONFIG.valueColor;
 
+var prevNum = data.prev ? parseNum(data.prev.raw) : NaN;
+if (CONFIG.changeMode !== 'none' && !isNaN(total) && !isNaN(prevNum)) {
+  var diff = total - prevNum, sign = diff > 0 ? '+' : diff < 0 ? '\\u2212' : '';
+  var absT = sign + (CONFIG.valueFormat === 'compact' ? fmtCompact(Math.abs(diff)) : fmtFull(Math.abs(diff)));
+  var pctT = prevNum === 0 ? (diff === 0 ? '0%' : 'N/A') : sign + Math.abs(diff / prevNum * 100).toFixed(CONFIG.changeDecimals) + '%';
+  var chEl = div('kpb-change', card); chEl.style.fontSize = CONFIG.changeFontSize + 'px';
+  var chVal = div('kpb-chval', chEl, 'span');
+  chVal.style.color = diff > 0 ? CONFIG.changeUpColor : diff < 0 ? CONFIG.changeDownColor : CONFIG.changeFlatColor;
+  chVal.textContent = (CONFIG.changeArrow && diff ? (diff > 0 ? '\\u25B2 ' : '\\u25BC ') : '') + (CONFIG.changeMode === 'abs' ? absT : CONFIG.changeMode === 'percent' ? pctT : absT + ' \\u00B7 ' + pctT);
+  var chText = CONFIG.changeText.split('[[Period]]').join(data.prev.label).trim();
+  if (chText) { var chT = div('kpb-chtext', chEl, 'span'); chT.textContent = ' ' + chText; chT.style.color = CONFIG.changeTextColor; }
+}
+
 if (rows.length) {
   if (CONFIG.dividerShow) { var hr = div('kpb-div', card); hr.style.background = CONFIG.dividerColor; }
-  else valueEl.style.marginBottom = '12px';
+  else (chEl || valueEl).style.marginBottom = '12px';
   var list = div('kpb-rows', card);
   list.style.gap = CONFIG.rowGap + 'px';
   list.style.fontSize = CONFIG.rowFontSize + 'px';
