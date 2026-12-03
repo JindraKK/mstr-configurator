@@ -4010,7 +4010,7 @@ if (useGrid && window.mstrmojo) mstrGridWatch(function() { readGrid(); renderVal
       { key: 'gridHide',       label: 'Grid: hide it (stays on the page as data source)', type: 'boolean', default: false },
     ]},
     { name: 'Change', open: true, fields: [
-      { key: 'changeMode',     label: 'Show change under the total as (needs a grid with one row per period)', type: 'select', default: 'none', options: [{v:'none',l:'Do not show'},{v:'abs',l:'Difference (+46)'},{v:'percent',l:'Percent (+3.1%)'},{v:'both',l:'Difference and percent (+46 · +3.1%)'}] },
+      { key: 'changeMode',     label: 'Show change under the total as (needs a grid with one row per period)', type: 'select', default: 'none', options: [{v:'none',l:'Do not show'},{v:'abs',l:'Difference (+46)'},{v:'percent',l:'Percent (+3.1%)'},{v:'both',l:'Difference and percent: +46 (+3.1%)'}] },
       { key: 'changeLag',      label: 'Compare with how many rows back', type: 'number', default: 1, min: 1, max: 400 },
       { key: 'changeText',     label: 'Text after the change; [[Period]] = label of the compared row, empty = none', type: 'text', default: 'vs [[Period]]' },
       { key: 'changeArrow',    label: 'Show arrow ▲ / ▼',             type: 'boolean', default: true },
@@ -4261,7 +4261,7 @@ if (CONFIG.changeMode !== 'none' && !isNaN(total) && !isNaN(prevNum)) {
   var chEl = div('kpb-change', card); chEl.style.fontSize = CONFIG.changeFontSize + 'px';
   var chVal = div('kpb-chval', chEl, 'span');
   chVal.style.color = diff > 0 ? CONFIG.changeUpColor : diff < 0 ? CONFIG.changeDownColor : CONFIG.changeFlatColor;
-  chVal.textContent = (CONFIG.changeArrow && diff ? (diff > 0 ? '\\u25B2 ' : '\\u25BC ') : '') + (CONFIG.changeMode === 'abs' ? absT : CONFIG.changeMode === 'percent' ? pctT : absT + ' \\u00B7 ' + pctT);
+  chVal.textContent = (CONFIG.changeArrow && diff ? (diff > 0 ? '\\u25B2 ' : '\\u25BC ') : '') + (CONFIG.changeMode === 'abs' ? absT : CONFIG.changeMode === 'percent' ? pctT : absT + ' (' + pctT + ')');
   var chText = CONFIG.changeText.split('[[Period]]').join(data.prev.label).trim();
   if (chText) { var chT = div('kpb-chtext', chEl, 'span'); chT.textContent = ' ' + chText; chT.style.color = CONFIG.changeTextColor; }
 }

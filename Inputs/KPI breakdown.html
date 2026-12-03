@@ -256,7 +256,7 @@ if (CONFIG.changeMode !== 'none' && !isNaN(total) && !isNaN(prevNum)) {
   var chEl = div('kpb-change', card); chEl.style.fontSize = CONFIG.changeFontSize + 'px';
   var chVal = div('kpb-chval', chEl, 'span');
   chVal.style.color = diff > 0 ? CONFIG.changeUpColor : diff < 0 ? CONFIG.changeDownColor : CONFIG.changeFlatColor;
-  chVal.textContent = (CONFIG.changeArrow && diff ? (diff > 0 ? '\u25B2 ' : '\u25BC ') : '') + (CONFIG.changeMode === 'abs' ? absT : CONFIG.changeMode === 'percent' ? pctT : absT + ' \u00B7 ' + pctT);
+  chVal.textContent = (CONFIG.changeArrow && diff ? (diff > 0 ? '\u25B2 ' : '\u25BC ') : '') + (CONFIG.changeMode === 'abs' ? absT : CONFIG.changeMode === 'percent' ? pctT : absT + ' (' + pctT + ')');
   var chText = CONFIG.changeText.split('[[Period]]').join(data.prev.label).trim();
   if (chText) { var chT = div('kpb-chtext', chEl, 'span'); chT.textContent = ' ' + chText; chT.style.color = CONFIG.changeTextColor; }
 }
