@@ -170,6 +170,66 @@ function mstrGridModel(box) {
   for (var id in all) { var w = all[id]; if (w && w.gridData && w.domNode && box.contains(w.domNode)) { mstrGridW = w; return w.gridData; } }
   return null;
 }
+/* the data table: has grid cells and no nested table (MSTR also keeps an outer layout table and a clone of the
+   grid for the fixed header); the clone may miss rows loaded later → the one with the most rows wins */
+function mstrGridTable(box) {
+  var tables = box.querySelectorAll('table'), tbl = null;
+  for (var k = 0; k < tables.length; k++) {
+    var t = tables[k];
+    if (!t.querySelector('td.xtab-td') || t.querySelector('table')) continue;
+    if (!tbl || (t.rows.length > tbl.rows.length && t.rows[0].textContent === tbl.rows[0].textContent)) tbl = t;
+  }
+  return tbl;
+}
+/* MSTR adds the rows of a long grid only while it is being scrolled (even with incremental fetch off). This scrolls the
+   grid to the end once and back; the added rows reach the containers through mstrGridWatch. Runs again after the grid
+   is re-rendered (selector / filter change). The state is kept on the grid, so several containers share one run. */
+function mstrGridLoad(box) {
+  var st = box.mstrLoadState || (box.mstrLoadState = { busy: false, row: null, rows: 0, runs: [] });
+  function scroller() {
+    var t = mstrGridTable(box), e = t && t.parentNode;
+    var list = box.querySelectorAll('.mstrmojo-scrollNode');
+    for (var k = 0; k < list.length; k++) if (list[k].clientHeight > 0 && list[k].scrollHeight > list[k].clientHeight + 4) return list[k];
+    for (; e && e !== box; e = e.parentNode) if (e.clientHeight > 0 && e.scrollHeight > e.clientHeight + 4 && getComputedStyle(e).overflowY !== 'visible') return e;
+    return null;
+  }
+  function count() { var t = mstrGridTable(box); return t ? t.rows.length : 0; }
+  function firstRow() { var t = mstrGridTable(box); return t && t.rows[1] || null; }
+  function remember() { st.row = firstRow(); st.rows = count(); }
+  if (st.busy || (st.row && st.row === firstRow() && count() >= st.rows)) return;
+  var sc = scroller(), now = Date.now();
+  if (!sc) return;                                          // everything fits, or the grid is not visible yet
+  st.runs = st.runs.filter(function(t) { return now - t < 60000; });
+  if (st.runs.length >= 6) return;                          // safety brake: the grid keeps re-rendering
+  st.runs.push(now); st.busy = true;
+  var home = sc.scrollTop, before = count(), sig = '', since = now, nudged = now, touched = false;
+  /* the event is also sent by hand: browsers delay or skip it when the page is not being painted */
+  function go(y) { sc.scrollTop = y; sc.dispatchEvent(new Event('scroll')); }
+  function touch() { touched = true; }
+  box.addEventListener('wheel', touch); box.addEventListener('mousedown', touch);
+  function finish(restore) {
+    box.removeEventListener('wheel', touch); box.removeEventListener('mousedown', touch);
+    var full = count();
+    if (restore && !touched && sc.isConnected) go(home);
+    setTimeout(function() {
+      /* a grid that drops the rows again on the way back stays scrolled to the end */
+      if (count() < full && restore && !touched && sc.isConnected && !st.stay) { st.stay = true; since = Date.now(); sig = ''; step(); return; }
+      remember(); st.busy = false;
+      if (window.console && full > before) console.info('[MSTR grid] "' + box.getAttribute('aria-label') + '": rows loaded by scrolling ' + before + ' -> ' + full);
+    }, 400);
+  }
+  function step() {
+    if (!document.body.contains(sc)) { sc = scroller(); if (!sc) { st.busy = false; return; } }
+    var max = sc.scrollHeight - sc.clientHeight, t = Date.now(), cur = sc.scrollHeight + '|' + count();
+    if (cur !== sig) { sig = cur; since = t; }
+    if (sc.scrollTop < max - 2) go(Math.min(max, sc.scrollTop + Math.max(40, sc.clientHeight * 0.9)));
+    else if (t - since > 2500) { finish(!st.stay); return; }   // at the end and nothing new came for 2.5 s
+    else if (t - nudged > 700) { nudged = t; go(max - 20); go(max); }   // a request made too early may have been ignored → ask again
+    if (touched || t - now > 120000) { finish(false); return; }
+    setTimeout(step, 60);
+  }
+  step();
+}
 /* returns { cols: [metric column headers], attrCols: [attribute column headers], rows: [{ label, attrs: [], vals: [] }], warn }
    — or null when the grid is not on the page. attrs = one value per attribute column; merged (row-spanned) cells
    are carried down from the row above, a col-spanned cell (e.g. "Total") fills every column it covers. */
@@ -177,9 +237,8 @@ function mstrGridRead(name, emptyZero, hide) {
   var box = mstrGridFind(name), k, r;
   if (!box) return null;
   if (hide && box.style.visibility !== 'hidden') box.style.visibility = 'hidden';
-  /* the data table: has grid cells and no nested table (MSTR also keeps an outer layout table and a header clone) */
-  var tables = box.querySelectorAll('table'), tbl = null;
-  for (k = 0; k < tables.length && !tbl; k++) if (tables[k].querySelector('td.xtab-td') && !tables[k].querySelector('table')) tbl = tables[k];
+  var tbl = mstrGridTable(box);
+  try { mstrGridLoad(box); } catch (e) {}
   if (!tbl || tbl.rows.length < 2) return { cols: [], rows: [], warn: 'Grid "' + name + '" has no rows' };
   function txt(cell) { return cell.textContent.replace(/\s+/g, ' ').trim(); }
   var gd = null; try { gd = mstrGridModel(box); } catch (e) {}
