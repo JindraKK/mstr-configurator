@@ -5319,4 +5319,412 @@ if (window.mstrmojo) mstrGridWatch(load, 'sbc-card-' + uid);
   }
 },
 
+// ══════════════════════════════════════════════════════════════
+// 20. STACKED SHARE CHART
+// ══════════════════════════════════════════════════════════════
+{
+  id: 'stacked-share',
+  name: 'Stacked Share Chart',
+  hasPreview: true,
+  description: '100% stacked columns: share of each option (e.g. Netflix / Disney+ / HBO Max / No option selected) in every period. Data from a grid on the page (page selectors work).',
+  effectDescription: 'Reads a grid with a period column, an option column and one metric (one row per period + option). Each period is one column that always adds up to 100 %; hover shows shares and values. An option with no row in a period counts as 0. Dashed lines mark month ends (daily and weekly data). The note under the chart lists them and the share of one chosen option. Preview uses made-up data.',
+  groups: [
+    { name: 'Basic', open: true, fields: [
+      { key: 'title',          label: 'Title',                            type: 'text',    default: 'Share of active tariffs' },
+      { key: 'titleSuffix',    label: 'Text after the title; [[Interval]] = Day / Week / Month (from the data), empty = none', type: 'text', default: '[[Interval]]' },
+      { key: 'legendShow',     label: 'Show legend',                      type: 'boolean', default: true },
+      { key: 'pctDecimals',    label: 'Percent decimal places',           type: 'number',  default: 1, min: 0, max: 3 },
+      { key: 'helpId',         label: 'Help Overlay ID (leave empty to skip)', type: 'text', default: '' },
+    ]},
+    { name: 'Grid data', open: true, fields: [
+      { key: 'gridName',       label: 'Grid: title (aria-label)',         type: 'text',    default: 'DS Inventory Options' },
+      { key: 'periodColumn',   label: 'Period column (header name; empty = first attribute column)', type: 'text', default: 'Period Label' },
+      { key: 'optionColumn',   label: 'Option column (header name; empty = last attribute column)', type: 'text', default: 'Option' },
+      { key: 'metricColumn',   label: 'Metric column (header name; empty = first metric)', type: 'text', default: 'Products' },
+      { key: 'totalLabel',     label: 'Total row text (these rows are skipped)', type: 'text', default: 'Total' },
+      { key: 'maxPeriods',     label: 'Show only the newest N periods (0 = all)', type: 'number', default: 0, min: 0, max: 2000 },
+      { key: 'fillMissing',    label: 'Missing periods (between the first and last one)', type: 'select', default: 'none', options: [{v:'none',l:'Leave out (only periods in the data)'},{v:'gap',l:'Empty column'},{v:'prev',l:'Repeat the previous period'}] },
+      { key: 'gridHide',       label: 'Grid: hide it (stays on the page as data source)', type: 'boolean', default: false },
+    ]},
+    { name: 'Options (top to bottom)', open: true, fields: [
+      { key: 's1Name',         label: 'Option 1 — text in the grid',      type: 'text',    default: 'Netflix' },
+      { key: 's1Color',        label: 'Option 1 — color',                 type: 'color',   default: '#FF8C2B' },
+      { key: 's2Name',         label: 'Option 2 — text in the grid',      type: 'text',    default: 'Disney+' },
+      { key: 's2Color',        label: 'Option 2 — color',                 type: 'color',   default: '#8B8BFF' },
+      { key: 's3Name',         label: 'Option 3 — text in the grid',      type: 'text',    default: 'HBO Max' },
+      { key: 's3Color',        label: 'Option 3 — color',                 type: 'color',   default: '#DAD52B' },
+      { key: 's4Name',         label: 'Option 4 — text in the grid',      type: 'text',    default: 'No option selected' },
+      { key: 's4Color',        label: 'Option 4 — color',                 type: 'color',   default: '#5C5C5C' },
+      { key: 's5Name',         label: 'Option 5 — text in the grid',      type: 'text',    default: '' },
+      { key: 's5Color',        label: 'Option 5 — color',                 type: 'color',   default: '#24DBC9' },
+      { key: 's6Name',         label: 'Option 6 — text in the grid',      type: 'text',    default: '' },
+      { key: 's6Color',        label: 'Option 6 — color',                 type: 'color',   default: '#E0157A' },
+      { key: 'otherColors',    label: 'Colors of options not listed above, ";"-separated', type: 'text', default: '#3FA9D0; #9A8FC4; #4CAF7A; #C9796B' },
+    ]},
+    { name: 'Month ends & note', open: true, fields: [
+      { key: 'monthLines',     label: 'Dashed line at month ends (daily and weekly data)', type: 'boolean', default: true },
+      { key: 'noteLines',      label: 'Note about the lines; [[Periods]] = their labels, empty = none', type: 'text', default: 'Dashed lines = month-end snapshots ([[Periods]])' },
+      { key: 'noteOption',     label: 'Share trend in the note: option (empty = none)', type: 'text', default: 'No option selected' },
+      { key: 'noteShare',      label: 'Share trend text; [[Shares]] = first period → month ends (or last period)', type: 'text', default: 'No-option share: [[Shares]]' },
+      { key: 'noteMax',        label: 'Month ends listed in the note at most (newest)', type: 'number', default: 6, min: 1, max: 24 },
+    ]},
+    { name: 'Layout', open: true, fields: [
+      { key: 'barGap',         label: 'Gap between columns (px)',         type: 'number',  default: 3, min: 0, max: 20 },
+      { key: 'yAxisShow',      label: 'Show Y-axis labels',               type: 'boolean', default: true },
+      { key: 'lastBold',       label: 'Highlight the last period label',  type: 'boolean', default: true },
+      { key: 'titleFontSize',  label: 'Title font size (px)',             type: 'number',  default: 13, min: 8, max: 24 },
+      { key: 'legendFontSize', label: 'Legend font size (px)',            type: 'number',  default: 12, min: 8, max: 24 },
+      { key: 'axisFontSize',   label: 'Axis font size (px)',              type: 'number',  default: 11, min: 7, max: 20 },
+      { key: 'noteFontSize',   label: 'Note font size (px)',              type: 'number',  default: 12, min: 8, max: 20 },
+    ]},
+    { name: 'Colors', open: false, fields: [
+      { key: 'titleColor',     label: 'Title color',                      type: 'color',   default: '#CFCFCF' },
+      { key: 'suffixColor',    label: 'Text after the title: color',      type: 'color',   default: '#24DBC9' },
+      { key: 'legendColor',    label: 'Legend color',                     type: 'color',   default: '#CFCFCF' },
+      { key: 'axisColor',      label: 'Axis label color',                 type: 'color',   default: '#8F8F8F' },
+      { key: 'lastColor',      label: 'Last period label color',          type: 'color',   default: '#FFFFFF' },
+      { key: 'lineColor',      label: 'Dashed line color',                type: 'color',   default: '#FFFFFF' },
+      { key: 'noteColor',      label: 'Note color',                       type: 'color',   default: '#8F8F8F' },
+      { key: 'bgColor',        label: 'Background',                       type: 'color',   default: '#1C1C1C' },
+      { key: 'bgTransparent',  label: 'Transparent background',           type: 'boolean', default: false },
+      { key: 'borderShow',     label: 'Show border',                      type: 'boolean', default: true },
+      { key: 'borderColor',    label: 'Border color',                     type: 'color',   default: '#2E2E2E' },
+    ]},
+  ],
+  mstrVars: [],
+  generateCode(c, v) {
+    var J = JSON.stringify;
+    var series = [1, 2, 3, 4, 5, 6].map(function(i) { return `  { name: ${J(c['s' + i + 'Name'])}, color: ${J(c['s' + i + 'Color'])} }`; }).join(',\n');
+    return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style id="style-INSTANCE">
+/* ═══════════════════════════════════════════════════════════════
+   STACKED SHARE CHART — MicroStrategy HTML Container
+   Styles are scoped via INSTANCE placeholder (replaced at runtime).
+   ═══════════════════════════════════════════════════════════════ */
+.ssc-card-INSTANCE { position:absolute; top:5px; left:5px; right:5px; bottom:5px; box-sizing:border-box; border-radius:8px; padding:14px 18px 12px; display:flex; flex-direction:column; overflow:hidden; font-family:Tahoma, Arial, sans-serif; }
+.ssc-head-INSTANCE { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:4px 20px; flex-shrink:0; margin-bottom:10px; }
+.ssc-title-INSTANCE { letter-spacing:1.6px; text-transform:uppercase; font-weight:bold; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+.ssc-legend-INSTANCE { display:flex; flex-wrap:wrap; gap:4px 16px; margin-left:auto; }
+.ssc-item-INSTANCE { display:flex; align-items:center; gap:6px; white-space:nowrap; }
+.ssc-sq-INSTANCE { width:10px; height:10px; flex-shrink:0; }
+.ssc-body-INSTANCE { position:relative; flex:1; min-height:0; }
+.ssc-body-INSTANCE svg { position:absolute; left:0; top:0; display:block; user-select:none; }
+.ssc-note-INSTANCE { display:flex; flex-wrap:wrap; gap:2px 22px; flex-shrink:0; margin-top:8px; }
+.ssc-empty-INSTANCE { position:absolute; top:0; left:0; right:0; bottom:0; display:flex; align-items:center; justify-content:center; font-size:12px; color:#8F8F8F; }
+.ssc-tip-INSTANCE { position:fixed; z-index:99999; background:#151E2B; border:1px solid rgba(74,158,191,0.3); border-radius:5px; padding:7px 10px; font-family:Tahoma, Arial, sans-serif; font-size:11px; line-height:1.5; color:#DEDEDE; white-space:nowrap; pointer-events:none; display:none; }
+.ssc-tip-INSTANCE td { padding:0 0 0 12px; text-align:right; }
+.ssc-tip-INSTANCE td:first-child { padding:0; text-align:left; }
+</style>
+</head>
+<body>
+<!-- Data come from the grid named in CONFIG.gridName: period column, option column, one metric. -->
+<div id="ssc-root-INSTANCE"></div>
+<script>
+(function() {
+/* ═══════════════════════════════════════════════════════════════
+   CONFIGURATION — edit values below
+   ═══════════════════════════════════════════════════════════════ */
+var CONFIG = {
+  gridName:       ${J(c.gridName)},      // grid title (aria-label)
+  periodColumn:   ${J(c.periodColumn)},  // header name, '' = first attribute column
+  optionColumn:   ${J(c.optionColumn)},  // header name, '' = last attribute column
+  metricColumn:   ${J(c.metricColumn)},  // header name, '' = first metric
+  totalLabel:     ${J(c.totalLabel)},    // rows with this text are skipped
+  maxPeriods:     ${c.maxPeriods},       // only the newest N periods, 0 = all
+  fillMissing:    ${J(c.fillMissing)},   // 'none' | 'gap' | 'prev'
+  gridHide:       ${c.gridHide},
+  title:          ${J(c.title)},
+  titleSuffix:    ${J(c.titleSuffix)},   // [[Interval]] = Day / Week / Month ...
+  legendShow:     ${c.legendShow},
+  pctDecimals:    ${c.pctDecimals},
+  otherColors:    ${J(c.otherColors)},
+  monthLines:     ${c.monthLines},
+  noteLines:      ${J(c.noteLines)},     // [[Periods]] = labels of the month ends
+  noteOption:     ${J(c.noteOption)},
+  noteShare:      ${J(c.noteShare)},     // [[Shares]] = shares of noteOption
+  noteMax:        ${c.noteMax},
+  barGap:         ${c.barGap},
+  yAxisShow:      ${c.yAxisShow},
+  lastBold:       ${c.lastBold},
+  titleFontSize:  ${c.titleFontSize},
+  legendFontSize: ${c.legendFontSize},
+  axisFontSize:   ${c.axisFontSize},
+  noteFontSize:   ${c.noteFontSize},
+  titleColor:     ${J(c.titleColor)},
+  suffixColor:    ${J(c.suffixColor)},
+  legendColor:    ${J(c.legendColor)},
+  axisColor:      ${J(c.axisColor)},
+  lastColor:      ${J(c.lastColor)},
+  lineColor:      ${J(c.lineColor)},
+  noteColor:      ${J(c.noteColor)},
+  bgColor:        ${c.bgTransparent ? "'transparent'" : J(c.bgColor)},
+  borderShow:     ${c.borderShow},
+  borderColor:    ${J(c.borderColor)},
+  series: [   // stacked from top to bottom; name = text in the grid
+${series}
+  ],
+};
+/* ═══════════════════════════════════════════════════════════════ */
+var uid = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+var styleEl = document.getElementById('style-INSTANCE');
+if (styleEl) { styleEl.id = 'style-' + uid; styleEl.textContent = styleEl.textContent.split('INSTANCE').join(uid); }
+var rootEl = document.getElementById('ssc-root-INSTANCE');
+if (rootEl) rootEl.id = 'ssc-root-' + uid;
+
+${GRID_JS}
+${PERIOD_JS}
+/* ── Data ─────────────────────────────────────────────────────── */
+function parseNum(s) {
+  s = s.split(' ').join('').split(String.fromCharCode(160)).join('').split('%').join('');
+  if (/^[-+]?[0-9]{1,3}(,[0-9]{3})+([.][0-9]+)?$/.test(s)) s = s.split(',').join('');
+  else s = s.replace(',', '.');
+  return /^[-+]?([0-9]+([.][0-9]*)?|[.][0-9]+)$/.test(s) ? parseFloat(s) : NaN;
+}
+function norm(s) { return String(s).trim().toLowerCase(); }
+/* configurator preview (no grid there): made-up daily data */
+function previewRows() {
+  var out = [], names = CONFIG.series.filter(function(s) { return s.name; }).map(function(s) { return s.name; });
+  for (var d = 0; d < 62; d++) names.forEach(function(nm, i) {
+    var last = i === names.length - 1, w = last ? 290 - d * 1.7 : [250, 300, 180, 120, 90][i % 5] + d * (i ? 0.4 : 0.9);
+    out.push({ p: new Date(Date.UTC(2026, 9, 1 + d)).toISOString().slice(0, 10), o: nm, v: Math.round(w + Math.sin(d * 1.9 + i * 2) * 130 / (d + 2)) });
+  });
+  return out;
+}
+/* returns { labels: [], options: [{ name, color, vals: [] }], warn } */
+function readData() {
+  var g = mstrGridRead(CONFIG.gridName, true, CONFIG.gridHide), raw = [], warn = '';
+  if (!g) {
+    if (window.mstrmojo) return { labels: [], options: [], warn: 'Grid "' + CONFIG.gridName + '" not found on this page \\u2014 check its title' };
+    raw = previewRows();
+  } else if (!g.rows.length) return { labels: [], options: [], warn: g.warn };
+  else {
+    var pc = CONFIG.periodColumn ? mstrGridCol(g.attrCols, CONFIG.periodColumn) : 0;
+    var oc = CONFIG.optionColumn ? mstrGridCol(g.attrCols, CONFIG.optionColumn) : g.attrCols.length - 1;
+    var mc = CONFIG.metricColumn ? mstrGridCol(g.cols, CONFIG.metricColumn) : 0;
+    var miss = [];
+    if (pc < 0) miss.push(CONFIG.periodColumn); if (oc < 0) miss.push(CONFIG.optionColumn); if (mc < 0) miss.push(CONFIG.metricColumn);
+    if (miss.length) return { labels: [], options: [], warn: 'Not in grid "' + CONFIG.gridName + '": ' + miss.join(', ') };
+    var tot = norm(CONFIG.totalLabel), bad = 0;
+    g.rows.forEach(function(r) {
+      var p = r.attrs[pc] || '', o = r.attrs[oc] || '';
+      if (!p || !o || (tot && (norm(p) === tot || norm(o) === tot))) return;
+      var x = parseNum(r.vals[mc]);
+      if (isNaN(x) || x < 0) { bad++; x = 0; }
+      raw.push({ p: p, o: o, v: x });
+    });
+    if (bad) warn = bad + ' value(s) are not positive numbers \\u2014 counted as 0';
+  }
+  /* periods in time order when every label is a known period, otherwise in grid order */
+  var labels = [], at = {}, opts = [], byName = {}, k;
+  raw.forEach(function(r) { if (!at['_' + r.p]) { at['_' + r.p] = 1; labels.push(r.p); } });
+  var ps = labels.map(function(l) { return { l: l, p: periodParse(l) }; });
+  if (ps.length && ps.every(function(x) { return x.p && x.p.kind === ps[0].p.kind; })) labels = ps.sort(function(a, b) { return a.p.no - b.p.no; }).map(function(x) { return x.l; });
+  labels.forEach(function(l, i) { at['_' + l] = i; });
+  /* listed options first, then the others in grid order */
+  CONFIG.series.forEach(function(s) { if (s.name && !byName['_' + norm(s.name)]) { var o = { name: s.name, color: s.color, vals: [], used: false }; byName['_' + norm(s.name)] = o; opts.push(o); } });
+  var extra = CONFIG.otherColors.split(';').map(function(s) { return s.trim(); }).filter(Boolean), nx = 0;
+  if (!extra.length) extra = ['#7F8C9B'];
+  raw.forEach(function(r) {
+    var key = '_' + norm(r.o), o = byName[key];
+    if (!o) { o = byName[key] = { name: r.o, color: extra[nx++ % extra.length], vals: [] }; opts.push(o); }
+    o.used = true;
+    var i = at['_' + r.p]; o.vals[i] = (o.vals[i] || 0) + r.v;
+  });
+  opts = opts.filter(function(o) { return o.used; });
+  opts.forEach(function(o) { for (k = 0; k < labels.length; k++) o.vals[k] = o.vals[k] || 0; });
+  if (CONFIG.fillMissing !== 'none' && labels.length > 1) {
+    var f = periodFill(labels, opts.map(function(o) { return o.vals; }), null);
+    if (f.warn) warn = warn || f.warn;
+    labels = f.rawX;
+    opts.forEach(function(o, q) {
+      o.vals = f.cols[q];
+      for (k = 0; k < o.vals.length; k++) if (o.vals[k] === null) o.vals[k] = CONFIG.fillMissing === 'prev' ? o.vals[k - 1] : 0;
+    });
+  }
+  if (CONFIG.maxPeriods > 0 && labels.length > CONFIG.maxPeriods) {
+    labels = labels.slice(-CONFIG.maxPeriods);
+    opts.forEach(function(o) { o.vals = o.vals.slice(-CONFIG.maxPeriods); });
+  }
+  return { labels: labels, options: opts, warn: warn };
+}
+
+function mount(data) {
+var n = data.labels.length, opts = data.options;
+var totals = data.labels.map(function(l, i) { return opts.reduce(function(a, o) { return a + o.vals[i]; }, 0); });
+function pct(o, i) { return totals[i] > 0 ? (o.vals[i] / totals[i] * 100).toFixed(CONFIG.pctDecimals) + '%' : 'N/A'; }
+var ps = data.labels.map(periodParse), kind = n && ps.every(function(p) { return p && p.kind === ps[0].kind; }) ? ps[0].kind : '';
+
+/* month of a period; weeks belong to the month of their Thursday (ISO) */
+function monthOf(no) {
+  var dt = new Date(kind === 'w' ? Date.UTC(1970, 0, 8) + no * 7 * 86400000 : no * 86400000);
+  return dt.getUTCFullYear() * 12 + dt.getUTCMonth();
+}
+/* month ends = last period shown of each month; the newest period only when it really ends its month */
+var snaps = [];
+if (CONFIG.monthLines && (kind === 'd' || kind === 'w')) ps.forEach(function(p, i) {
+  if (monthOf(p.no) !== monthOf(i + 1 < n ? ps[i + 1].no : p.no + 1)) snaps.push(i);
+});
+
+/* ── DOM ──────────────────────────────────────────────────────── */
+function div(cls, parent, tag) { var e = document.createElement(tag || 'div'); e.className = cls + '-' + uid; if (parent) parent.appendChild(e); return e; }
+var card = div('ssc-card');
+card.style.background = CONFIG.bgColor;
+card.style.border = CONFIG.borderShow ? '1px solid ' + CONFIG.borderColor : 'none';
+${c.helpId ? `card.setAttribute('data-help-id', ${J(c.helpId)});` : ''}
+
+var suffix = CONFIG.titleSuffix.split('[[Interval]]').join({ d: 'Day', w: 'Week', m: 'Month', q: 'Quarter', y: 'Year' }[kind] || '').trim();
+var head = div('ssc-head', card);
+if (CONFIG.title || suffix) {
+  var title = div('ssc-title', head); title.style.fontSize = CONFIG.titleFontSize + 'px'; title.style.color = CONFIG.titleColor;
+  title.textContent = CONFIG.title;
+  if (suffix) { var sf = document.createElement('span'); sf.style.color = CONFIG.suffixColor; sf.textContent = (CONFIG.title ? ' \\u00B7 ' : '') + suffix; title.appendChild(sf); }
+}
+if (CONFIG.legendShow) {
+  var legend = div('ssc-legend', head); legend.style.fontSize = CONFIG.legendFontSize + 'px'; legend.style.color = CONFIG.legendColor;
+  opts.forEach(function(o) {
+    var it = div('ssc-item', legend), sq = div('ssc-sq', it, 'span'); sq.style.background = o.color;
+    it.appendChild(document.createTextNode(o.name));
+  });
+}
+var body = div('ssc-body', card);
+
+if (n) {
+  var listed = snaps.slice(-CONFIG.noteMax), parts = [];
+  if (CONFIG.noteLines && listed.length) parts.push(CONFIG.noteLines.split('[[Periods]]').join(listed.map(function(i) { return data.labels[i]; }).join(' \\u00B7 ')));
+  var no = CONFIG.noteOption ? opts.filter(function(o) { return norm(o.name) === norm(CONFIG.noteOption); })[0] : null;
+  if (no && CONFIG.noteShare) {
+    var idx = listed.length ? listed.slice() : [n - 1];
+    if (idx[0] !== 0) idx.unshift(0);
+    parts.push(CONFIG.noteShare.split('[[Shares]]').join(idx.map(function(i) { return pct(no, i); }).join(' \\u2192 ')));
+  }
+  if (parts.length) {
+    var note = div('ssc-note', card); note.style.fontSize = CONFIG.noteFontSize + 'px'; note.style.color = CONFIG.noteColor;
+    parts.forEach(function(t) { var s = document.createElement('span'); s.textContent = t; note.appendChild(s); });
+  }
+} else { var em = div('ssc-empty', body); em.textContent = data.warn || 'No data'; }
+
+if (data.warn) {
+  var warnEl = document.createElement('div'); warnEl.textContent = '\\u26A0'; warnEl.title = data.warn;
+  warnEl.style.cssText = 'position:absolute;top:4px;right:6px;font-size:12px;line-height:1;color:#E5A04B;cursor:help;opacity:0.85;';
+  card.appendChild(warnEl);
+  if (window.console) console.warn('[Stacked Share Chart] ' + data.warn);
+}
+rootEl.appendChild(card);
+
+/* ── Chart ────────────────────────────────────────────────────── */
+var NS = 'http://www.w3.org/2000/svg', svg = null, geo = null, hoverEl = null;
+function mk(tag, at, parent) { var e = document.createElementNS(NS, tag); for (var a in at) e.setAttribute(a, at[a]); parent.appendChild(e); return e; }
+function text(str, x, y, anchor, color, bold) {
+  var t = mk('text', { x: x, y: y, 'text-anchor': anchor, fill: color, 'font-size': CONFIG.axisFontSize, 'font-family': 'Tahoma, Arial, sans-serif' }, svg);
+  if (bold) t.setAttribute('font-weight', 'bold');
+  t.textContent = str; return t;
+}
+function draw() {
+  var W = body.clientWidth, H = body.clientHeight, fs = CONFIG.axisFontSize;
+  if (svg) { body.removeChild(svg); svg = null; }
+  hideTip();
+  if (!n || W < 40 || H < 40) return;
+  svg = mk('svg', { width: W, height: H }, body);
+  var L = CONFIG.yAxisShow ? Math.round(fs * 3.4) : 0, top = Math.ceil(fs / 2), bot = H - fs - 12, PH = bot - top, PW = W - L;
+  if (CONFIG.yAxisShow) [0, 25, 50, 75, 100].forEach(function(v) { if (PH > fs * 7 || v % 50 === 0) text(v + '%', L - 9, bot - PH * v / 100 + fs * 0.36, 'end', CONFIG.axisColor); });
+  var slot = PW / n, gap = Math.min(CONFIG.barGap, slot * 0.25);
+  geo = { L: L, top: top, PH: PH, slot: slot, gap: gap };
+  for (var i = 0; i < n; i++) {
+    if (!(totals[i] > 0)) continue;
+    var cum = 0;
+    opts.forEach(function(o) {
+      var h = o.vals[i] / totals[i] * PH;
+      if (h > 0) mk('rect', { x: L + i * slot + gap / 2, y: top + cum, width: Math.max(0.5, slot - gap), height: h, fill: o.color }, svg);
+      cum += h;
+    });
+  }
+  hoverEl = mk('rect', { x: 0, y: top, width: Math.max(0.5, slot - gap), height: PH, fill: '#FFFFFF', 'fill-opacity': 0.16, visibility: 'hidden' }, svg);
+  snaps.forEach(function(i) {
+    var x = Math.min(W - 1, L + (i + 1) * slot);
+    mk('line', { x1: x, x2: x, y1: top, y2: bot, stroke: '#000000', 'stroke-opacity': 0.55, 'stroke-width': 3 }, svg);
+    mk('line', { x1: x, x2: x, y1: top, y2: bot, stroke: CONFIG.lineColor, 'stroke-width': 1.5, 'stroke-dasharray': '4 3' }, svg);
+  });
+  /* X labels: most important first, a label that would touch another one is left out */
+  var order = [n - 1, 0], taken = [], j;
+  if (kind === 'd' && n > 31) {
+    order = order.concat(snaps);
+    ps.forEach(function(p, q) { if (data.labels[q].slice(-2) === '15') order.push(q); });
+  } else {
+    var lw = text(data.labels[n - 1], 0, -50, 'start', '#000', true), step = Math.max(1, Math.ceil((lw.getComputedTextLength() + 18) / slot));
+    svg.removeChild(lw);
+    for (j = n - 1; j >= 0; j -= step) order.push(j);
+  }
+  var done = {};
+  order.forEach(function(q) {
+    if (done[q]) return; done[q] = 1;
+    var last = q === n - 1 && CONFIG.lastBold, t = text(data.labels[q], 0, H - 4, 'start', last ? CONFIG.lastColor : CONFIG.axisColor, last);
+    var w = t.getComputedTextLength(), x = Math.max(0, Math.min(W - w, L + (q + 0.5) * slot - w / 2));
+    if (taken.some(function(z) { return x < z[1] + 12 && x + w > z[0] - 12; })) { svg.removeChild(t); return; }
+    taken.push([x, x + w]); t.setAttribute('x', x);
+  });
+}
+
+/* ── Hover ────────────────────────────────────────────────────── */
+var tip = div('ssc-tip', document.body), tipAt = -1;
+function hideTip() { tipAt = -1; tip.style.display = 'none'; if (hoverEl) hoverEl.setAttribute('visibility', 'hidden'); }
+function cell(tr, str, color, bold) { var td = document.createElement('td'); td.textContent = str; if (color) td.style.color = color; if (bold) td.style.fontWeight = 'bold'; tr.appendChild(td); return td; }
+function fillTip(i) {
+  tip.textContent = '';
+  var h = document.createElement('div'); h.textContent = data.labels[i]; h.style.cssText = 'font-weight:bold;color:#FFFFFF;margin-bottom:3px;'; tip.appendChild(h);
+  var tb = document.createElement('table'); tb.style.borderCollapse = 'collapse'; tip.appendChild(tb);
+  opts.forEach(function(o) {
+    var tr = tb.insertRow(), td = cell(tr, '');
+    var sq = div('ssc-sq', td, 'span'); sq.style.cssText = 'display:inline-block;margin-right:6px;background:' + o.color;
+    td.appendChild(document.createTextNode(o.name));
+    cell(tr, pct(o, i), '#FFFFFF', true); cell(tr, o.vals[i].toLocaleString('en-US'), '#8A9BB0');
+  });
+  var tt = tb.insertRow(); cell(tt, 'Total', '#8A9BB0'); cell(tt, ''); cell(tt, totals[i].toLocaleString('en-US'), '#8A9BB0');
+}
+body.addEventListener('mousemove', function(e) {
+  if (!svg || !geo) return;
+  var r = svg.getBoundingClientRect(), i = Math.floor((e.clientX - r.left - geo.L) / geo.slot), y = e.clientY - r.top;
+  if (i < 0 || i >= n || y < geo.top || y > geo.top + geo.PH) { hideTip(); return; }
+  if (i !== tipAt) {
+    tipAt = i; fillTip(i); tip.style.display = 'block';
+    hoverEl.setAttribute('x', geo.L + i * geo.slot + geo.gap / 2); hoverEl.setAttribute('visibility', 'visible');
+  }
+  var tw = tip.offsetWidth, th = tip.offsetHeight, x = e.clientX + 14, ty = e.clientY - th / 2;
+  if (x + tw > window.innerWidth - 4) x = e.clientX - tw - 14;
+  tip.style.left = Math.max(4, x) + 'px';
+  tip.style.top = Math.max(4, Math.min(window.innerHeight - th - 4, ty)) + 'px';
+});
+body.addEventListener('mouseleave', hideTip);
+
+var ro = null;
+if (window.ResizeObserver) { ro = new ResizeObserver(function() { requestAnimationFrame(draw); }); ro.observe(body); }
+else window.addEventListener('resize', draw);
+draw();
+return function() {
+  if (ro) ro.disconnect(); else window.removeEventListener('resize', draw);
+  if (tip.parentNode) tip.parentNode.removeChild(tip);
+  if (card.parentNode) card.parentNode.removeChild(card);
+};
+}  // end mount()
+
+/* ── Load data, re-load when the source grid re-renders (page selector / filter change) ── */
+var destroy = null, lastSig = null;
+function load() {
+  var data = readData(), sig = JSON.stringify(data);
+  if (sig === lastSig) return;
+  lastSig = sig;
+  if (destroy) destroy();
+  destroy = mount(data);
+}
+load();
+if (window.mstrmojo) mstrGridWatch(load, 'ssc-card-' + uid);
+})();
+<\/script>
+</body>
+</html>`;
+  }
+},
+
 ]; // end ELEMENTS
