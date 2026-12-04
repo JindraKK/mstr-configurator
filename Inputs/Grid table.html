@@ -18,7 +18,10 @@
 .gt-warn-INSTANCE { font-size:12px; line-height:1; color:#E5A04B; cursor:help; opacity:0.85; flex-shrink:0; }
 .gt-exp-INSTANCE { display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; width:20px; height:20px; border-radius:4px; color:#919FB4; cursor:pointer; transition:color 0.15s ease, background 0.15s ease; }
 .gt-exp-INSTANCE:hover { color:#FFFFFF; background:rgba(145,159,180,0.18); }
-.gt-scroll-INSTANCE { position:relative; flex:1; min-height:0; overflow:auto; }
+.gt-scroll-INSTANCE { position:relative; flex:1; min-height:0; overflow:auto; scrollbar-width:thin; scrollbar-color:#4A4F55 transparent; }
+.gt-scroll-INSTANCE::-webkit-scrollbar { width:8px; height:8px; }
+.gt-scroll-INSTANCE::-webkit-scrollbar-track, .gt-scroll-INSTANCE::-webkit-scrollbar-corner { background:transparent; }
+.gt-scroll-INSTANCE::-webkit-scrollbar-thumb { background:#4A4F55; border-radius:4px; }
 .gt-empty-INSTANCE { position:absolute; top:0; left:0; right:0; bottom:0; display:flex; align-items:center; justify-content:center; font-size:12px; color:#8F8F8F; text-align:center; padding:0 20px; }
 .gt-tbl-INSTANCE { border-collapse:separate; border-spacing:0; min-width:100%; }
 .gt-tbl-INSTANCE th { position:sticky; top:0; z-index:2; font-weight:bold; text-align:left; padding:9px 14px 8px; white-space:nowrap; vertical-align:bottom; }
@@ -679,4 +682,4 @@ if (window.mstrmojo) mstrGridWatch(load, 'gt-card-' + uid);
 </script>
 </body>
 </html>
-<!-- mstr-configurator: {"element":"grid-table","config":{"title":"","previewLayout":"rows","helpId":"","gridName":"Visualization 1","gridHide":true,"totalLabel":"Total","headerRows":0,"attrCols":0,"chipsShow":true,"selectorName":"","chipItems":"","selectorHide":false,"chipOnBg":"#E20074","chipOnColor":"#FFFFFF","chipOffBg":"#262626","chipOffColor":"#9A9A9A","chipFontSize":13,"pctColumns":"Tariffs; Products","pctShow":true,"pctDecimals":1,"pctColor":"#8F8F8F","barShow":true,"barColor":"#E20074","barOpacity":45,"headerLine":"last","lineColor":"#E20074","headerColor":"#FFFFFF","headerBg":"#1C1C1C","fontSize":12,"rowHeight":34,"stickyGroups":true,"textColor":"#E6E6E6","totalBg":"#3A3E42","totalColor":"#FFFFFF","rowLineColor":"#3A3A3A","expandShow":true,"expandSize":90,"debugShow":false,"titleColor":"#CFCFCF","bgColor":"#1C1C1C","bgTransparent":false,"borderShow":true,"borderColor":"#2E2E2E"},"vars":{}} -->
+<!-- mstr-configurator: {"element":"grid-table","config":{"title":"","previewLayout":"rows","helpId":"","gridName":"Visualization 1","gridHide":true,"totalLabel":"Total","headerRows":0,"attrCols":0,"chipsShow":true,"selectorName":"","chipItems":"","selectorHide":false,"chipOnBg":"#E20074","chipOnColor":"#FFFFFF","chipOffBg":"#262626","chipOffColor":"#9A9A9A","chipFontSize":13,"pctColumns":"Tariffs; Products","pctShow":true,"pctDecimals":1,"pctColor":"#8F8F8F","barShow":true,"barColor":"#E20074","barOpacity":45,"headerLine":"last","lineColor":"#E20074","headerColor":"#FFFFFF","headerBg":"#1C1C1C","fontSize":12,"rowHeight":34,"stickyGroups":true,"textColor":"#E6E6E6","totalBg":"#3A3E42","totalColor":"#FFFFFF","rowLineColor":"#3A3A3A","expandShow":true,"expandSize":90,"debugShow":false,"titleColor":"#CFCFCF","bgColor":"#1C1C1C","bgTransparent":false,"borderShow":true,"borderColor":"#2E2E2E","scrollColor":"#4A4F55"},"vars":{}} -->

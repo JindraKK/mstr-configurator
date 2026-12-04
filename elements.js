@@ -5856,6 +5856,7 @@ if (window.mstrmojo) mstrGridWatch(load, 'ssc-card-' + uid);
       { key: 'bgTransparent',  label: 'Transparent background',            type: 'boolean', default: false },
       { key: 'borderShow',     label: 'Show border',                       type: 'boolean', default: true },
       { key: 'borderColor',    label: 'Border color',                      type: 'color',   default: '#2E2E2E' },
+      { key: 'scrollColor',    label: 'Scrollbar color',                   type: 'color',   default: '#4A4F55' },
     ]},
   ],
   mstrVars: [],
@@ -5881,7 +5882,10 @@ if (window.mstrmojo) mstrGridWatch(load, 'ssc-card-' + uid);
 .gt-warn-INSTANCE { font-size:12px; line-height:1; color:#E5A04B; cursor:help; opacity:0.85; flex-shrink:0; }
 .gt-exp-INSTANCE { display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; width:20px; height:20px; border-radius:4px; color:#919FB4; cursor:pointer; transition:color 0.15s ease, background 0.15s ease; }
 .gt-exp-INSTANCE:hover { color:#FFFFFF; background:rgba(145,159,180,0.18); }
-.gt-scroll-INSTANCE { position:relative; flex:1; min-height:0; overflow:auto; }
+.gt-scroll-INSTANCE { position:relative; flex:1; min-height:0; overflow:auto; scrollbar-width:thin; scrollbar-color:${c.scrollColor} transparent; }
+.gt-scroll-INSTANCE::-webkit-scrollbar { width:8px; height:8px; }
+.gt-scroll-INSTANCE::-webkit-scrollbar-track, .gt-scroll-INSTANCE::-webkit-scrollbar-corner { background:transparent; }
+.gt-scroll-INSTANCE::-webkit-scrollbar-thumb { background:${c.scrollColor}; border-radius:4px; }
 .gt-empty-INSTANCE { position:absolute; top:0; left:0; right:0; bottom:0; display:flex; align-items:center; justify-content:center; font-size:12px; color:#8F8F8F; text-align:center; padding:0 20px; }
 .gt-tbl-INSTANCE { border-collapse:separate; border-spacing:0; min-width:100%; }
 .gt-tbl-INSTANCE th { position:sticky; top:0; z-index:2; font-weight:bold; text-align:left; padding:9px 14px 8px; white-space:nowrap; vertical-align:bottom; }
