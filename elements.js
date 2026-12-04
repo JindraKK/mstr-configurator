@@ -5824,7 +5824,7 @@ if (window.mstrmojo) mstrGridWatch(load, 'ssc-card-' + uid);
       { key: 'pctShow',        label: 'Show percent after the value',      type: 'boolean', default: true },
       { key: 'pctDecimals',    label: 'Percent decimal places',            type: 'number',  default: 1, min: 0, max: 3 },
       { key: 'pctColor',       label: 'Percent color',                     type: 'color',   default: '#8F8F8F' },
-      { key: 'ratioColumns',   label: 'Percent of another column in the same row ("Column = base column (options)", ";"-separated). Only on Total rows unless "all rows"; "line" = thin line under the value instead of the bar', type: 'text', default: 'With Options = Tariffs (line)' },
+      { key: 'ratioColumns',   label: 'Percent of another column in the same row ("Column = base column (options)", ";"-separated). Only on Total rows unless "all rows"; "line" = thin line under the value instead of the bar; "popup" = only in the hover summary', type: 'text', default: 'With Options = Tariffs (line); Day 0 = With Options (popup); Days 1-4 = With Options (popup); Days 5+ = With Options (popup)' },
       { key: 'lineOpacity',    label: 'Thin line opacity (%)',             type: 'number',  default: 70, min: 5, max: 100 },
       { key: 'barShow',        label: 'Show bar behind the value (like Excel data bars)', type: 'boolean', default: true },
       { key: 'barColor',       label: 'Bar color',                         type: 'color',   default: '#E20074' },
@@ -5848,6 +5848,12 @@ if (window.mstrmojo) mstrGridWatch(load, 'ssc-card-' + uid);
     { name: 'Expand', open: false, fields: [
       { key: 'expandShow',     label: 'Show expand button (⤢)',            type: 'boolean', default: true },
       { key: 'expandSize',     label: 'Expanded size (% of window)',       type: 'number',  default: 90, min: 50, max: 100 },
+    ]},
+    { name: 'Hover summary', open: false, fields: [
+      { key: 'tipShow',        label: 'Show a summary when the mouse is over a number', type: 'boolean', default: true },
+      { key: 'tipMax',         label: 'Breakdown: most rows listed',       type: 'number',  default: 12, min: 3, max: 50 },
+      { key: 'tipBg',          label: 'Background',                        type: 'color',   default: '#2A2D31' },
+      { key: 'tipColor',       label: 'Text color',                        type: 'color',   default: '#E6E6E6' },
     ]},
     { name: 'Diagnostics', open: false, fields: [
       { key: 'debugShow',      label: 'Show diagnostics panel in the card (what was found in the grid and selector; Copy and send the text)', type: 'boolean', default: false },
@@ -5903,6 +5909,16 @@ if (window.mstrmojo) mstrGridWatch(load, 'ssc-card-' + uid);
 .gt-line-INSTANCE { position:absolute; left:0; bottom:3px; height:2px; border-radius:1px; pointer-events:none; }
 .gt-n-INSTANCE, .gt-p-INSTANCE { position:relative; }
 .gt-p-INSTANCE { min-width:3.4em; text-align:right; font-size:0.88em; font-weight:normal; }
+.gt-tip-INSTANCE { position:fixed; z-index:100000; display:none; pointer-events:none; max-width:380px; padding:9px 11px; border-radius:6px; box-shadow:0 6px 20px rgba(0,0,0,0.5); font:12px/1.5 Tahoma, Arial, sans-serif; }
+.gt-tip-INSTANCE .t-head { font-weight:bold; margin-bottom:5px; }
+.gt-tip-INSTANCE .t-sec { margin:7px 0 3px; padding-top:6px; font-size:10px; letter-spacing:0.8px; text-transform:uppercase; opacity:0.6; }
+.gt-tip-INSTANCE table { border-collapse:collapse; width:100%; }
+.gt-tip-INSTANCE td { padding:1px 0; white-space:nowrap; }
+.gt-tip-INSTANCE td + td { padding-left:12px; text-align:right; }
+.gt-tip-INSTANCE td.t-of { text-align:left; opacity:0.65; font-size:0.92em; }
+.gt-tip-INSTANCE tr.t-me td { font-weight:bold; }
+.gt-tip-INSTANCE tr.t-sum td { opacity:0.75; }
+.gt-tip-INSTANCE .t-bar { display:inline-block; height:6px; border-radius:1px; vertical-align:middle; }
 .gt-backdrop-INSTANCE { position:fixed; top:0; left:0; right:0; bottom:0; z-index:9000; background:rgba(0,0,0,0.6); display:flex; align-items:center; justify-content:center; animation:gt-fadein-INSTANCE 0.18s ease-out; }
 .gt-modal-INSTANCE { position:relative; max-width:calc(100vw - 16px); max-height:calc(100vh - 16px); border-radius:10px; box-shadow:0 12px 48px rgba(0,0,0,0.6); }
 @keyframes gt-fadein-INSTANCE { from { opacity:0; } to { opacity:1; } }
@@ -5957,6 +5973,10 @@ var CONFIG = {
   totalBg:       ${J(c.totalBg)},
   totalColor:    ${J(c.totalColor)},
   rowLineColor:  ${J(c.rowLineColor)},
+  tipShow:       ${c.tipShow},          // summary of the row when the mouse is over a number
+  tipMax:        ${c.tipMax},           // breakdown: most rows listed
+  tipBg:         ${J(c.tipBg)},
+  tipColor:      ${J(c.tipColor)},
   expandShow:    ${c.expandShow},
   expandSize:    ${c.expandSize},       // % of the browser window
   titleColor:    ${J(c.titleColor)},
@@ -6000,7 +6020,7 @@ var RATIO = {}; list(CONFIG.ratioColumns).forEach(function(t) {
   var opt = '', mo = /\\(([^)]*)\\)\\s*$/.exec(p[1]);
   if (mo) { opt = mo[1].toLowerCase(); p[1] = p[1].slice(0, mo.index); }
   if (!p[1].trim()) return;
-  RATIO[norm(p[0])] = { base: norm(p[1]), all: /\\ball\\b/.test(opt), line: /\\bline\\b/.test(opt) };
+  RATIO[norm(p[0])] = { base: norm(p[1]), all: /\\ball\\b/.test(opt), line: /\\bline\\b/.test(opt), tip: /\\bpopup\\b/.test(opt) };
 });
 function div(cls, parent, tag) { var e = document.createElement(tag || 'div'); if (cls) e.className = cls + '-' + uid; if (parent) parent.appendChild(e); return e; }
 
@@ -6169,16 +6189,16 @@ function render(g) {
   var metric = [];
   for (c = A; c < W; c++) { var mn = H ? m[H - 1][c].t : ''; metric[c] = PCT_ALL || !!PCT[norm(mn)]; }
   /* "With Options = Tariffs": the base column has that header and the same headers above it (pivot: same week) */
-  var ratio = [], rdef = [];
+  var ratio = [], rdef = [], tab = [];   // tab[c]: the percent is shown in the table (not "popup" only)
   for (c = A; c < W; c++) {
-    ratio[c] = -1;
+    ratio[c] = -1; tab[c] = false;
     var want = H ? RATIO[norm(m[H - 1][c].t)] : undefined;
     if (!want) continue;
     rdef[c] = want;
     for (var bc = A; bc < W && ratio[c] < 0; bc++) {
       if (bc === c || norm(m[H - 1][bc].t) !== want.base) continue;
       var same = true; for (var hr = 0; hr < H - 1; hr++) if (m[hr][bc].t !== m[hr][c].t) { same = false; break; }
-      if (same) ratio[c] = bc;
+      if (same) { ratio[c] = bc; tab[c] = !want.tip; }
     }
   }
   /* group cells: same text as the row above and the group to the left continues → one merged cell */
@@ -6213,12 +6233,13 @@ function render(g) {
     }
     for (c = A; c < W; c++) {
       var vtd = tr.insertCell(), txt = m[r][c].t;
+      vtd.gtR = r; vtd.gtC = c;   // for the hover summary
       vtd.className = 'gt-v-' + uid + (tot ? ' gt-tot-' + uid : '');
       vtd.style.borderBottom = rl;
       if (tot) { vtd.style.background = CONFIG.totalBg; vtd.style.color = CONFIG.totalColor; }
       var vc = div('gt-vc', vtd); vc.style.height = rh + 'px';
-      var useRatio = ratio[c] >= 0 && (tot || rdef[c].all), asLine = ratio[c] >= 0 && rdef[c].line;
-      if ((metric[c] || ratio[c] >= 0) && CONFIG.barShow) vc.style.minWidth = '8.5em';   // room for a readable bar
+      var useRatio = tab[c] && (tot || rdef[c].all), asLine = tab[c] && rdef[c].line;
+      if ((metric[c] || tab[c]) && CONFIG.barShow) vc.style.minWidth = '8.5em';   // room for a readable bar
       var pctTxt = '', share = -1, v = parseNum(txt), b = NaN;
       if (useRatio) b = parseNum(m[r][ratio[c]].t);
       else if (metric[c] && parent[r] >= 0) b = parseNum(m[parent[r]][c].t);
@@ -6227,13 +6248,86 @@ function render(g) {
         var bar = div(asLine ? 'gt-line' : 'gt-bar', vc); bar.style.width = Math.min(100, share * 100) + '%'; bar.style.background = asLine ? lineBg : barBg;
       }
       var ns = div('gt-n', vc, 'span'); ns.textContent = txt;
-      if (CONFIG.pctShow && (metric[c] || ratio[c] >= 0)) { var ps = div('gt-p', vc, 'span'); ps.style.color = CONFIG.pctColor; ps.textContent = pctTxt; }
+      if (CONFIG.pctShow && (metric[c] || tab[c])) { var ps = div('gt-p', vc, 'span'); ps.style.color = CONFIG.pctColor; ps.textContent = pctTxt; }
     }
   }
   if (tblEl && tblEl.parentNode) tblEl.parentNode.removeChild(tblEl);
   tblEl = tbl; tblEl.stickies = stickies;
+  tblEl.model = { m: m, A: A, H: H, W: W, lvl: lvl, parent: parent, metric: metric, ratio: ratio };
   scroll.appendChild(tbl);
   layout();
+}
+/* ── Hover summary: the row in words + how the hovered column splits one level down ──
+   Total row  → its values, then its child rows (e.g. the partners of a plan).
+   Detail row → its values, then the rows next to it with their Total. */
+var tipEl = null, tipCell = null;
+function esc(s) { return String(s).replace(/[&<>"]/g, function(ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]; }); }
+function pctOf(v, b) { v = parseNum(v); b = parseNum(b); return !isNaN(v) && b > 0 ? (v / b * 100).toFixed(CONFIG.pctDecimals) + '%' : ''; }
+function tipShow(cell, ev) {
+  var M = tblEl && tblEl.model; if (!M) return;
+  var m = M.m, A = M.A, H = M.H, r = cell.gtR, hc = cell.gtC, L = M.lvl[r], P = M.parent[r], c, k;
+  function colName(q) { return H ? m[H - 1][q].t : ''; }
+  function sameGroup(q) { for (var h = 0; h < H - 1; h++) if (m[h][q].t !== m[h][hc].t) return false; return true; }
+  function rowName(i) {   // the attribute values that tell this row apart (no "Total")
+    var s = []; for (var q = 0; q < Math.min(M.lvl[i], A); q++) if (m[i][q].t) s.push(m[i][q].t);
+    return s;
+  }
+  var path = rowName(r), title = path.length ? path.join(' \\u00B7 ') : (m[r][0].t || 'Total');
+  if (L < A && path.length) title += ' \\u00B7 ' + m[r][L].t;
+  /* upper column headers (pivot: the week) */
+  var upper = []; for (var h = 0; h < H - 1; h++) if (m[h][hc].t && upper.indexOf(m[h][hc].t) < 0 && m[h][hc].r === h) upper.push(m[h][hc].t);
+  var html = '<div class="t-head">' + esc(title) + (upper.length ? ' <span style="opacity:.6;font-weight:normal">(' + esc(upper.join(' \\u00B7 ')) + ')</span>' : '') + '</div><table>';
+  var parentName = P >= 0 ? (rowName(P).slice(-1)[0] || 'Total') : '';
+  for (c = A; c < M.W; c++) {
+    if (!sameGroup(c)) continue;
+    var t = m[r][c].t; if (t === '' || t === '-') continue;
+    var of = '';
+    if (M.ratio[c] >= 0) { var p1 = pctOf(t, m[r][M.ratio[c]].t); if (p1) of = p1 + ' of ' + colName(M.ratio[c]); }
+    else if (M.metric[c] && P >= 0) { var p2 = pctOf(t, m[P][c].t); if (p2) of = p2 + ' of ' + parentName; }
+    html += '<tr' + (c === hc ? ' class="t-me"' : '') + '><td>' + esc(colName(c)) + '</td><td>' + esc(t) + '</td><td class="t-of">' + esc(of) + '</td></tr>';
+  }
+  html += '</table>';
+  /* breakdown of the hovered column */
+  var base = L < A ? r : P, rows = [];
+  if (base >= 0) for (k = H; k < m.length; k++) if (M.parent[k] === base) rows.push(k);
+  if (rows.length > 1 || (rows.length === 1 && base !== r)) {
+    var lv = M.lvl[base], attr = H ? m[H - 1][lv].t : '', bt = m[base][hc].t, bv = parseNum(bt);
+    html += '<div class="t-sec">' + esc(colName(hc)) + (attr ? ' by ' + esc(attr) : '') + '</div><table>';
+    var shown = rows.slice(0, CONFIG.tipMax);
+    if (rows.length > shown.length && rows.indexOf(r) >= shown.length) shown[shown.length - 1] = r;   // keep the hovered row in the list
+    shown.forEach(function(i) {
+      var v = parseNum(m[i][hc].t), w = !isNaN(v) && bv > 0 ? Math.round(Math.min(1, v / bv) * 48) : 0;
+      html += '<tr' + (i === r ? ' class="t-me"' : '') + '><td>' + esc(m[i][lv].t) + '</td><td>' + esc(m[i][hc].t || '\\u2013') + '</td><td class="t-of">' + esc(pctOf(m[i][hc].t, bt)) +
+        '</td><td style="width:50px;text-align:left"><span class="t-bar" style="width:' + w + 'px;background:' + CONFIG.barColor + '"></span></td></tr>';
+    });
+    if (rows.length > shown.length) html += '<tr class="t-sum"><td colspan="4">+ ' + (rows.length - shown.length) + ' more</td></tr>';
+    if (base !== r) html += '<tr class="t-sum"><td>' + esc(m[base][lv].t) + '</td><td>' + esc(bt) + '</td><td></td><td></td></tr>';
+    html += '</table>';
+  }
+  if (!tipEl) {
+    tipEl = document.createElement('div'); tipEl.className = 'gt-tip-' + uid;
+    tipEl.style.background = CONFIG.tipBg; tipEl.style.color = CONFIG.tipColor; tipEl.style.border = '1px solid ' + CONFIG.rowLineColor;
+    document.body.appendChild(tipEl);
+  }
+  tipEl.innerHTML = html; tipEl.style.display = 'block'; tipCell = cell;
+  tipMove(ev);
+}
+function tipMove(ev) {
+  if (!tipEl || tipEl.style.display === 'none') return;
+  var w = tipEl.offsetWidth, h = tipEl.offsetHeight, x = ev.clientX + 16, y = ev.clientY + 16;
+  if (x + w > window.innerWidth - 4) x = ev.clientX - w - 12;
+  if (y + h > window.innerHeight - 4) y = Math.max(4, window.innerHeight - h - 4);
+  tipEl.style.left = Math.max(4, x) + 'px'; tipEl.style.top = y + 'px';
+}
+function tipHide() { if (tipEl) tipEl.style.display = 'none'; tipCell = null; }
+if (CONFIG.tipShow) {
+  scroll.addEventListener('mousemove', function(ev) {
+    var e = ev.target; while (e && e !== scroll && e.gtR === undefined) e = e.parentNode;
+    if (!e || e === scroll) { tipHide(); return; }
+    if (e !== tipCell) tipShow(e, ev); else tipMove(ev);
+  });
+  scroll.addEventListener('mouseleave', tipHide);
+  scroll.addEventListener('scroll', tipHide);
 }
 /* sticky header rows sit under each other; group values stick just under the header */
 function layout() {
