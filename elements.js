@@ -5975,7 +5975,7 @@ function parseNum(s) {
 }
 function numLike(t) { return t === '' || t === '-' || !isNaN(parseNum(t)); }
 /* diagnostics (CONFIG.debugShow): text shown in a panel in the card */
-var DBG = { grid: [], sel: [], clicks: [] };
+var DBG = { grid: [], sel: [], selFind: [], clicks: [] };
 function desc(e) {
   if (!e || !e.tagName) return String(e);
   var cl = typeof e.className === 'string' ? e.className : (e.getAttribute('class') || '');
@@ -6127,7 +6127,15 @@ function render(g) {
     }
   }
   /* body: Total level = first attribute column that says "Total" (A = detail row) */
-  var lvl = [], key = {}, parent = [];
+  var lvl = [], key = {}, parent = [], carried = 0;
+  /* rows MSTR adds later (long grid, loaded while scrolling) start with EMPTY group cells → take the value from above */
+  for (r = H + 1; r < N; r++) for (c = 0; c < A; c++) {
+    if (m[r][c].t !== '' || m[r - 1][c].t === '' || TOTALS[norm(m[r - 1][c].t)]) continue;
+    var right = false; for (var q = c + 1; q < A; q++) if (m[r][q].t !== '') { right = true; break; }
+    if (!right) continue;   // an empty last attribute is a real empty value
+    m[r][c] = { t: m[r - 1][c].t, r: -1, c: c, rs: 1, cs: 1 }; carried++;
+  }
+  if (DBG.grid.length) DBG.grid = DBG.grid.filter(function(x) { return x.indexOf('empty group cells') !== 0; }).concat(['empty group cells filled from the row above: ' + carried]);
   function path(i, t) { var s = []; for (var q = 0; q < t; q++) s.push(m[i][q].t); return s.join('\\u0001') + '#' + t; }
   for (r = H; r < N; r++) {
     var L = A;
@@ -6227,7 +6235,7 @@ function findSelector(names) {
   if (!window.mstrmojo) return null;
   if (CONFIG.selectorName) {
     selRoot = mstrGridFind(CONFIG.selectorName);
-    DBG.sel = ['selector by title "' + CONFIG.selectorName + '"'];
+    DBG.selFind = ['selector by title "' + CONFIG.selectorName + '"'];
     if (!selRoot) { var a = document.querySelectorAll('[aria-label]'); for (var q = 0; q < a.length; q++) if (a[q].getAttribute('aria-label').indexOf(CONFIG.selectorName) === 0 && !card.contains(a[q])) { selRoot = a[q]; break; } }
     return selRoot;
   }
@@ -6244,8 +6252,8 @@ function findSelector(names) {
   });
   score.forEach(function(s) { if (s.c > bestN || (s.c === bestN && best && best.contains(s.el))) { bestN = s.c; best = s.el; } });
   selRoot = best;
-  DBG.sel = ['selector search by names: ' + names.join(', ')];
-  score.filter(function(s) { return s.c > 1; }).sort(function(a, b) { return b.c - a.c || a.d - b.d; }).slice(0, 5).forEach(function(s) { DBG.sel.push('  candidate (' + s.c + ' names): ' + chain(s.el, document.body, 3)); });
+  DBG.selFind = ['selector search by names: ' + names.join(', ')];
+  score.filter(function(s) { return s.c > 1; }).sort(function(a, b) { return b.c - a.c || a.d - b.d; }).slice(0, 5).forEach(function(s) { DBG.selFind.push('  candidate (' + s.c + ' names): ' + chain(s.el, document.body, 3)); });
   return selRoot;
 }
 function fire(el) {
@@ -6255,33 +6263,54 @@ function fire(el) {
     el.dispatchEvent(new E(type, o));
   });
 }
+/* selector items: MSTR link-list items (div.item[aria-label], .selected = ON); otherwise the texts in the selector
+   without its own title */
+function selItems(sel) {
+  var out = [], got = {}, els = sel.querySelectorAll('.item[aria-label]');
+  for (var i = 0; i < els.length; i++) {
+    var nm = els[i].getAttribute('aria-label').trim();
+    if (nm && !got[norm(nm)]) { got[norm(nm)] = 1; out.push({ name: nm, el: els[i], on: els[i].classList.contains('selected') }); }
+  }
+  if (out.length) return out;
+  var title = norm((sel.getAttribute('aria-label') || '').split(',')[0]);
+  leaves(sel).forEach(function(x) {
+    if (got[norm(x.t)] || norm(x.t) === title || !isNaN(parseNum(x.t))) return;
+    got[norm(x.t)] = 1; out.push({ name: x.t, el: x.el, on: null });
+  });
+  return out;
+}
 function clickItem(name) {
   if (!selRoot) return false;
-  var hit = leaves(selRoot).filter(function(x) { return norm(x.t) === norm(name); })[0];
+  var hit = selItems(selRoot).filter(function(x) { return norm(x.name) === norm(name); })[0];
   if (!hit) { DBG.clicks.push(new Date().toLocaleTimeString() + ' "' + name + '": NOT in the selector'); return false; }
   for (var p = hit.el, d = 0; p && d < 4; p = p.parentNode, d++) {
     var inp = p.querySelector && p.querySelector('input[type=checkbox],input[type=radio]');
     if (inp) { inp.click(); DBG.clicks.push(new Date().toLocaleTimeString() + ' "' + name + '": clicked input ' + desc(inp)); return true; }
     if (p === selRoot) break;
   }
-  fire(hit.el);
-  DBG.clicks.push(new Date().toLocaleTimeString() + ' "' + name + '": clicked ' + chain(hit.el, selRoot, 5));
+  var target = (hit.el.querySelector && hit.el.querySelector('.item-wrapper')) || hit.el;
+  fire(target);
+  DBG.clicks.push(new Date().toLocaleTimeString() + ' "' + name + '": clicked ' + chain(target, selRoot, 5));
   return true;
 }
-var chipState = {};
+var chipState = {}, lastG = null;
 function renderChips(g) {
-  if (!CONFIG.chipsShow) return;
+  if (!CONFIG.chipsShow) return '';
+  lastG = g;
   var names = [], seen = {}, r, c;
   if (g) for (r = 0; r < g.H; r++) for (c = 0; c < g.W; c++) { var t = g.m[r][c].t; if (t && !seen[norm(t)]) { seen[norm(t)] = 1; names.push(t); } }
-  var items = list(CONFIG.chipItems), sel = findSelector(names);
-  if (!items.length && sel) {
-    var got = {}; leaves(sel).forEach(function(x) { if (!got[norm(x.t)] && isNaN(parseNum(x.t))) { got[norm(x.t)] = 1; items.push(x.t); } });
-  }
+  var sel = findSelector(names), si = sel ? selItems(sel) : [], byName = {};
+  si.forEach(function(x) { byName[norm(x.name)] = x; });
+  var items = list(CONFIG.chipItems);
+  if (!items.length) items = si.map(function(x) { return x.name; });
   if (!items.length && !window.mstrmojo) items = ['Granularity', 'Period Label', 'Sales Channel', 'Plan', 'Streaming Partner', 'Product Option'];
-  if (sel && CONFIG.selectorHide) { var hb = sel.closest ? (sel.closest('.mstrmojo-VIBox') || sel) : sel; if (hb.style.visibility !== 'hidden') hb.style.visibility = 'hidden'; }
+  if (sel && CONFIG.selectorHide) { var hb = sel.closest ? (sel.closest('.mstrmojo-VIBox, .mstrmojo-FilterBox') || sel) : sel; if (hb.style.visibility !== 'hidden') hb.style.visibility = 'hidden'; }
   chipsEl.textContent = '';
   items.forEach(function(name) {
-    var on = window.mstrmojo || chipState[norm(name)] === undefined ? !!seen[norm(name)] : chipState[norm(name)];
+    var it = byName[norm(name)], on;
+    if (!window.mstrmojo && chipState[norm(name)] !== undefined) on = chipState[norm(name)];   // configurator preview
+    else if (it && it.on !== null) on = it.on;                                                // selector says (switches at once)
+    else on = !!seen[norm(name)];                                                             // in the grid header
     var ch = div('gt-chip', chipsEl); ch.textContent = name; ch.title = (on ? 'Hide ' : 'Show ') + name;
     if (pending === name) ch.classList.add('gt-wait-' + uid);
     ch.style.background = on ? CONFIG.chipOnBg : CONFIG.chipOffBg; ch.style.color = on ? CONFIG.chipOnColor : CONFIG.chipOffColor;
@@ -6292,13 +6321,16 @@ function renderChips(g) {
       findSelector(names);
       if (!clickItem(name)) { showDbg(); setWarn('"' + name + '" not found in the Attribute/Metric selector' + (CONFIG.selectorName ? ' "' + CONFIG.selectorName + '"' : ' \\u2014 set its title in the configuration')); return; }
       pending = name; ch.classList.add('gt-wait-' + uid); showDbg();
+      /* the selector marks the item at once → show it on the chip before the grid has reloaded */
+      setTimeout(function() { renderChips(lastG); }, 150);
+      setTimeout(function() { renderChips(lastG); }, 700);
       clearTimeout(waitTimer);
-      waitTimer = setTimeout(function() { pending = null; ch.classList.remove('gt-wait-' + uid); }, 8000);
+      waitTimer = setTimeout(function() { pending = null; renderChips(lastG); }, 8000);
     });
   });
   chipsEl.style.display = items.length ? '' : 'none';
-  if (sel) DBG.sel = DBG.sel.slice(0, 6).concat(['selector found: ' + chain(sel, document.body, 3), 'selector items: ' + leaves(sel).map(function(x) { return x.t; }).join(' | ').slice(0, 400), 'chips: ' + items.join(' | ')]);
-  else if (window.mstrmojo) DBG.sel = DBG.sel.concat(['selector NOT found']);
+  if (sel) DBG.sel = DBG.selFind.concat(['selector found: ' + chain(sel, document.body, 3), 'selector items: ' + si.map(function(x) { return x.name + (x.on ? ' [ON]' : x.on === false ? ' [off]' : ''); }).join(' | ').slice(0, 500), 'chips: ' + items.join(' | ')]);
+  else if (window.mstrmojo) DBG.sel = DBG.selFind.concat(['selector NOT found']);
   if (window.mstrmojo && !sel) return 'Attribute/Metric selector not found' + (CONFIG.selectorName ? ': "' + CONFIG.selectorName + '"' : ' \\u2014 set its title in the configuration');
   return '';
 }
