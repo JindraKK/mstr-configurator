@@ -107,9 +107,13 @@ function decodeEntities(s) {
   return s.split('&lt;').join('<').split('&gt;').join('>').split('&quot;').join('"').split('&amp;').join('&');
 }
 
+// A color field takes only a real color — when the code is from an older version without that field,
+// the text search can land on unrelated CSS (e.g. "rgba(…); } .gt-scroll …")
+var COLOR_RE = /^(#[0-9a-fA-F]{3,8}|(rgb|hsl)a?([0-9.,%s]+)|transparent)$/;
 function convert(field, raw) {
   if (raw === null || raw === undefined) return undefined;
   switch (field.type) {
+    case 'color':   raw = String(raw).trim(); return COLOR_RE.test(raw) ? raw : undefined;
     case 'number':  var n = parseFloat(raw); return isNaN(n) ? undefined : n;
     case 'boolean': return raw === 'true' ? true : raw === 'false' ? false : undefined;
     case 'select':  return field.options.some(function(o) { return String(o.v) === String(raw); }) ? raw : undefined;
@@ -271,7 +275,7 @@ function parseElementHtml(html) {
     // marker value wins when it only differs in whitespace (the formatter re-indents raw HTML)
     if (f.key in fromCode && f.key in mcfg && normalize(String(mcfg[f.key])).text === normalize(String(fromCode[f.key])).text) { cfg[f.key] = mcfg[f.key]; report.code.push(f); }
     else if (f.key in fromCode) { cfg[f.key] = fromCode[f.key]; report.code.push(f); }
-    else if (f.key in mcfg) { cfg[f.key] = mcfg[f.key]; report.marker.push(f); }
+    else if (f.key in mcfg && (f.type !== 'color' || convert(f, mcfg[f.key]) !== undefined)) { cfg[f.key] = mcfg[f.key]; report.marker.push(f); }
     else unread.push(f);
   });
   var vars = {}, unreadVars = [];
