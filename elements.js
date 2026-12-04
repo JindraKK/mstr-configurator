@@ -5786,4 +5786,541 @@ if (window.mstrmojo) mstrGridWatch(load, 'ssc-card-' + uid);
   }
 },
 
+// ══════════════════════════════════════════════════════════════
+// 21. GRID TABLE
+// ══════════════════════════════════════════════════════════════
+{
+  id: 'grid-table',
+  name: 'Grid Table',
+  hasPreview: true,
+  description: 'Restyled copy of a grid on the page: group values stay visible while scrolling, percent of the nearest Total with an Excel-like bar, attribute chips that drive the page\'s Attribute/Metric selector, expand to 90 % of the window. Works for row grids and pivots (attributes in columns).',
+  effectDescription: 'Reads the grid named in "Grid data" (it is hidden and stays on the page as the data source) and draws it again: header stays on top, merged group cells keep their value visible while you scroll through the group, Total rows are gray. For chosen metrics each value shows its share of the nearest Total above it (same metric, same column) as a small percent and a bar behind the number; the grand Total has none. Pink chips above the table switch attributes on/off by clicking the page\'s own Attribute/Metric selector, so MicroStrategy recalculates the data. Preview uses made-up data.',
+  groups: [
+    { name: 'Basic', open: true, fields: [
+      { key: 'title',          label: 'Title (empty = none)',              type: 'text',    default: '' },
+      { key: 'previewLayout',  label: 'Preview data (configurator only)',  type: 'select',  default: 'rows', options: [{v:'rows',l:'Attributes in rows (hierarchy)'},{v:'pivot',l:'Pivot (attributes in columns)'}] },
+      { key: 'helpId',         label: 'Help Overlay ID (leave empty to skip)', type: 'text', default: '' },
+    ]},
+    { name: 'Grid data', open: true, fields: [
+      { key: 'gridName',       label: 'Grid: title (aria-label)',          type: 'text',    default: 'Visualization 1' },
+      { key: 'gridHide',       label: 'Grid: hide it (stays on the page as data source)', type: 'boolean', default: true },
+      { key: 'totalLabel',     label: 'Total row text (";"-separated)',    type: 'text',    default: 'Total' },
+      { key: 'headerRows',     label: 'Header rows (0 = detect)',          type: 'number',  default: 0, min: 0, max: 10 },
+      { key: 'attrCols',       label: 'Attribute columns on the left (0 = detect)', type: 'number', default: 0, min: 0, max: 30 },
+    ]},
+    { name: 'Attribute chips', open: true, fields: [
+      { key: 'chipsShow',      label: 'Show chips above the table',        type: 'boolean', default: true },
+      { key: 'selectorName',   label: 'Selector: title (aria-label; empty = find by attribute names)', type: 'text', default: '' },
+      { key: 'chipItems',      label: 'Chips (";"-separated; empty = items of the selector)', type: 'text', default: '' },
+      { key: 'selectorHide',   label: 'Hide the page\'s selector (chips replace it)', type: 'boolean', default: false },
+      { key: 'chipOnBg',       label: 'Chip ON: background',               type: 'color',   default: '#E20074' },
+      { key: 'chipOnColor',    label: 'Chip ON: text',                     type: 'color',   default: '#FFFFFF' },
+      { key: 'chipOffBg',      label: 'Chip OFF: background',              type: 'color',   default: '#262626' },
+      { key: 'chipOffColor',   label: 'Chip OFF: text',                    type: 'color',   default: '#9A9A9A' },
+      { key: 'chipFontSize',   label: 'Chip font size (px)',               type: 'number',  default: 13, min: 8, max: 20 },
+    ]},
+    { name: 'Percent & bar', open: true, fields: [
+      { key: 'pctColumns',     label: 'Metrics with percent (header names, ";"-separated; * = all)', type: 'text', default: 'Tariffs; Products' },
+      { key: 'pctShow',        label: 'Show percent after the value',      type: 'boolean', default: true },
+      { key: 'pctDecimals',    label: 'Percent decimal places',            type: 'number',  default: 1, min: 0, max: 3 },
+      { key: 'pctColor',       label: 'Percent color',                     type: 'color',   default: '#8F8F8F' },
+      { key: 'barShow',        label: 'Show bar behind the value (like Excel data bars)', type: 'boolean', default: true },
+      { key: 'barColor',       label: 'Bar color',                         type: 'color',   default: '#E20074' },
+      { key: 'barOpacity',     label: 'Bar opacity (%)',                   type: 'number',  default: 45, min: 5, max: 100 },
+    ]},
+    { name: 'Header', open: false, fields: [
+      { key: 'headerLine',     label: 'Pink line',                         type: 'select',  default: 'last', options: [{v:'last',l:'Only under the last header row'},{v:'all',l:'Under every header row'},{v:'none',l:'None'}] },
+      { key: 'lineColor',      label: 'Line color',                        type: 'color',   default: '#E20074' },
+      { key: 'headerColor',    label: 'Header text color',                 type: 'color',   default: '#FFFFFF' },
+      { key: 'headerBg',       label: 'Header background',                 type: 'color',   default: '#1C1C1C' },
+    ]},
+    { name: 'Rows', open: false, fields: [
+      { key: 'fontSize',       label: 'Font size (px)',                    type: 'number',  default: 12, min: 8, max: 20 },
+      { key: 'rowHeight',      label: 'Row height (px)',                   type: 'number',  default: 34, min: 18, max: 60 },
+      { key: 'stickyGroups',   label: 'Group values stay visible while scrolling', type: 'boolean', default: true },
+      { key: 'textColor',      label: 'Text color',                        type: 'color',   default: '#E6E6E6' },
+      { key: 'totalBg',        label: 'Total row background',              type: 'color',   default: '#3A3E42' },
+      { key: 'totalColor',     label: 'Total row text color',              type: 'color',   default: '#FFFFFF' },
+      { key: 'rowLineColor',   label: 'Row line color',                    type: 'color',   default: '#3A3A3A' },
+    ]},
+    { name: 'Expand', open: false, fields: [
+      { key: 'expandShow',     label: 'Show expand button (⤢)',            type: 'boolean', default: true },
+      { key: 'expandSize',     label: 'Expanded size (% of window)',       type: 'number',  default: 90, min: 50, max: 100 },
+    ]},
+    { name: 'Card', open: false, fields: [
+      { key: 'titleColor',     label: 'Title color',                       type: 'color',   default: '#CFCFCF' },
+      { key: 'bgColor',        label: 'Background',                        type: 'color',   default: '#1C1C1C' },
+      { key: 'bgTransparent',  label: 'Transparent background',            type: 'boolean', default: false },
+      { key: 'borderShow',     label: 'Show border',                       type: 'boolean', default: true },
+      { key: 'borderColor',    label: 'Border color',                      type: 'color',   default: '#2E2E2E' },
+    ]},
+  ],
+  mstrVars: [],
+  generateCode(c, v) {
+    var J = JSON.stringify;
+    return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style id="style-INSTANCE">
+/* ═══════════════════════════════════════════════════════════════
+   GRID TABLE — MicroStrategy HTML Container
+   Styles are scoped via INSTANCE placeholder (replaced at runtime).
+   ═══════════════════════════════════════════════════════════════ */
+.gt-card-INSTANCE { position:absolute; top:5px; left:5px; right:5px; bottom:5px; box-sizing:border-box; border-radius:8px; padding:10px 12px; display:flex; flex-direction:column; overflow:hidden; font-family:Tahoma, Arial, sans-serif; }
+.gt-head-INSTANCE { display:flex; align-items:center; gap:10px; flex-shrink:0; margin-bottom:8px; min-height:20px; }
+.gt-title-INSTANCE { letter-spacing:1.6px; text-transform:uppercase; font-weight:bold; font-size:13px; white-space:nowrap; flex-shrink:0; }
+.gt-chips-INSTANCE { display:flex; flex:1; gap:2px; min-width:0; }
+.gt-chip-INSTANCE { flex:1 1 0; min-width:0; text-align:center; padding:6px 8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer; user-select:none; transition:background 0.15s ease, color 0.15s ease, opacity 0.15s ease; }
+.gt-chip-INSTANCE:hover { filter:brightness(1.15); }
+.gt-wait-INSTANCE { opacity:0.5; cursor:progress; }
+.gt-sp-INSTANCE { flex:1; }
+.gt-warn-INSTANCE { font-size:12px; line-height:1; color:#E5A04B; cursor:help; opacity:0.85; flex-shrink:0; }
+.gt-exp-INSTANCE { display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; width:20px; height:20px; border-radius:4px; color:#919FB4; cursor:pointer; transition:color 0.15s ease, background 0.15s ease; }
+.gt-exp-INSTANCE:hover { color:#FFFFFF; background:rgba(145,159,180,0.18); }
+.gt-scroll-INSTANCE { position:relative; flex:1; min-height:0; overflow:auto; }
+.gt-empty-INSTANCE { position:absolute; top:0; left:0; right:0; bottom:0; display:flex; align-items:center; justify-content:center; font-size:12px; color:#8F8F8F; text-align:center; padding:0 20px; }
+.gt-tbl-INSTANCE { border-collapse:separate; border-spacing:0; min-width:100%; }
+.gt-tbl-INSTANCE th { position:sticky; top:0; z-index:2; font-weight:bold; text-align:left; padding:9px 14px 8px; white-space:nowrap; vertical-align:bottom; }
+.gt-tbl-INSTANCE th.gt-r-INSTANCE { text-align:right; }
+.gt-tbl-INSTANCE td { padding:0 14px; white-space:nowrap; vertical-align:middle; }
+.gt-tbl-INSTANCE td.gt-grp-INSTANCE { vertical-align:top; }
+.gt-stick-INSTANCE { position:sticky; }
+.gt-tbl-INSTANCE td.gt-v-INSTANCE { text-align:right; }
+.gt-tbl-INSTANCE tr:hover > td:not(.gt-grp-INSTANCE) { background-image:linear-gradient(rgba(255,255,255,0.05), rgba(255,255,255,0.05)); }
+.gt-tot-INSTANCE { font-weight:bold; }
+.gt-vc-INSTANCE { position:relative; display:flex; justify-content:flex-end; align-items:center; gap:8px; }
+.gt-bar-INSTANCE { position:absolute; left:0; top:5px; bottom:5px; border-radius:2px; pointer-events:none; }
+.gt-n-INSTANCE, .gt-p-INSTANCE { position:relative; }
+.gt-p-INSTANCE { min-width:3.4em; text-align:right; font-size:0.88em; font-weight:normal; }
+.gt-backdrop-INSTANCE { position:fixed; top:0; left:0; right:0; bottom:0; z-index:9000; background:rgba(0,0,0,0.6); display:flex; align-items:center; justify-content:center; animation:gt-fadein-INSTANCE 0.18s ease-out; }
+.gt-modal-INSTANCE { position:relative; max-width:calc(100vw - 16px); max-height:calc(100vh - 16px); border-radius:10px; box-shadow:0 12px 48px rgba(0,0,0,0.6); }
+@keyframes gt-fadein-INSTANCE { from { opacity:0; } to { opacity:1; } }
+.gt-big-INSTANCE { top:0; left:0; right:0; bottom:0; padding:14px 18px; }
+</style>
+</head>
+<body>
+<!-- Data come from the grid named in CONFIG.gridName (any layout: attributes in rows and/or columns). -->
+<div id="gt-root-INSTANCE"></div>
+<script>
+(function() {
+/* ═══════════════════════════════════════════════════════════════
+   CONFIGURATION — edit values below
+   ═══════════════════════════════════════════════════════════════ */
+var CONFIG = {
+  gridName:      ${J(c.gridName)},      // grid title (aria-label)
+  gridHide:      ${c.gridHide},         // hide the source grid (it stays on the page)
+  totalLabel:    ${J(c.totalLabel)},    // text of Total rows, ";"-separated
+  headerRows:    ${c.headerRows},       // 0 = detect
+  attrCols:      ${c.attrCols},         // 0 = detect
+  title:         ${J(c.title)},
+  previewLayout: ${J(c.previewLayout)}, // configurator preview only: 'rows' | 'pivot'
+  chipsShow:     ${c.chipsShow},
+  selectorName:  ${J(c.selectorName)},  // aria-label of the Attribute/Metric selector, '' = find it by the attribute names
+  chipItems:     ${J(c.chipItems)},     // ";"-separated, '' = items of the selector
+  selectorHide:  ${c.selectorHide},
+  chipOnBg:      ${J(c.chipOnBg)},
+  chipOnColor:   ${J(c.chipOnColor)},
+  chipOffBg:     ${J(c.chipOffBg)},
+  chipOffColor:  ${J(c.chipOffColor)},
+  chipFontSize:  ${c.chipFontSize},
+  pctColumns:    ${J(c.pctColumns)},    // metric header names, ";"-separated, '*' = all
+  pctShow:       ${c.pctShow},
+  pctDecimals:   ${c.pctDecimals},
+  pctColor:      ${J(c.pctColor)},
+  barShow:       ${c.barShow},
+  barColor:      ${J(c.barColor)},
+  barOpacity:    ${c.barOpacity},       // %
+  headerLine:    ${J(c.headerLine)},    // 'last' | 'all' | 'none'
+  lineColor:     ${J(c.lineColor)},
+  headerColor:   ${J(c.headerColor)},
+  headerBg:      ${J(c.headerBg)},
+  fontSize:      ${c.fontSize},
+  rowHeight:     ${c.rowHeight},
+  stickyGroups:  ${c.stickyGroups},
+  textColor:     ${J(c.textColor)},
+  totalBg:       ${J(c.totalBg)},
+  totalColor:    ${J(c.totalColor)},
+  rowLineColor:  ${J(c.rowLineColor)},
+  expandShow:    ${c.expandShow},
+  expandSize:    ${c.expandSize},       // % of the browser window
+  titleColor:    ${J(c.titleColor)},
+  bgColor:       ${c.bgTransparent ? "'transparent'" : J(c.bgColor)},
+  borderShow:    ${c.borderShow},
+  borderColor:   ${J(c.borderColor)},
+};
+/* ═══════════════════════════════════════════════════════════════ */
+var uid = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+var styleEl = document.getElementById('style-INSTANCE');
+if (styleEl) { styleEl.id = 'style-' + uid; styleEl.textContent = styleEl.textContent.split('INSTANCE').join(uid); }
+var rootEl = document.getElementById('gt-root-INSTANCE');
+if (rootEl) rootEl.id = 'gt-root-' + uid;
+
+${GRID_JS}
+/* ── Helpers ──────────────────────────────────────────────────── */
+function norm(s) { return String(s).replace(/\\s+/g, ' ').trim().toLowerCase(); }
+function list(s) { return String(s).split(';').map(function(x) { return x.trim(); }).filter(Boolean); }
+function parseNum(s) {
+  s = String(s).split(' ').join('').split(String.fromCharCode(160)).join('').split('%').join('');
+  if (/^[-+]?[0-9]{1,3}(,[0-9]{3})+([.][0-9]+)?$/.test(s)) s = s.split(',').join('');
+  else s = s.replace(',', '.');
+  return /^[-+]?([0-9]+([.][0-9]*)?|[.][0-9]+)$/.test(s) ? parseFloat(s) : NaN;
+}
+function numLike(t) { return t === '' || t === '-' || !isNaN(parseNum(t)); }
+var TOTALS = {}; list(CONFIG.totalLabel).forEach(function(t) { TOTALS[norm(t)] = 1; });
+var PCT_ALL = CONFIG.pctColumns.trim() === '*', PCT = {}; list(CONFIG.pctColumns).forEach(function(t) { PCT[norm(t)] = 1; });
+function div(cls, parent, tag) { var e = document.createElement(tag || 'div'); if (cls) e.className = cls + '-' + uid; if (parent) parent.appendChild(e); return e; }
+
+/* ── Configurator preview: made-up grids built like MSTR builds them (rowspan / colspan) ── */
+function previewTable() {
+  var t = document.createElement('table');
+  function row(cells) { var tr = t.insertRow(); cells.forEach(function(x) { var td = tr.insertCell(); td.textContent = x[0]; if (x[1] > 1) td.rowSpan = x[1]; if (x[2] > 1) td.colSpan = x[2]; }); }
+  function fmt(n) { return n ? n.toLocaleString('en-US') : ''; }
+  function sum(rs) { return rs[0].map(function(_, k) { return rs.reduce(function(a, r) { return a + (r[k] || 0); }, 0); }); }
+  if (CONFIG.previewLayout === 'pivot') {
+    var wk = ['2026-W43', '2026-W44', '2026-W45', '2026-W46', '2026-W47', '2026-W48'];
+    var op = [['Disney+', [0, 3, 4, 4, 10, 10]], ['HBO Max', [1, 4, 6, 6, 10, 10]], ['Netflix', [0, 1, 3, 3, 8, 11]], ['No option selected', [4, 8, 5, 6, 13, 18]]];
+    row([['Tariff Group', 3], ['Granularity']].concat(wk.map(function() { return ['Week']; })));
+    row([['Period Label']].concat(wk.map(function(w) { return [w]; })));
+    row([['Option']].concat(wk.map(function() { return ['Products']; })));
+    row([['Total', 1, 2]].concat(sum(op.map(function(o) { return o[1]; })).map(function(x) { return [fmt(x)]; })));
+    op.forEach(function(o, i) { row((i ? [] : [['Smart+', op.length]]).concat([[o[0]]], o[1].map(function(x) { return [fmt(x)]; }))); });
+    return t;
+  }
+  var data = [
+    ['2026-12-01', [['Smart+', [['Disney+', [1, 1, 1, 0, 0]], ['Netflix', [2, 2, 1, 1, 0]], ['No option selected', [7, 0, 0, 0, 0]]]], ['Smart', [['HBO', [1, 1, 0, 1, 0]], ['No option selected', [5, 0, 0, 0, 0]]]]]],
+    ['2026-12-02', [['Smart+', [['Disney+', [29, 29, 29, 0, 0]], ['HBO', [20, 20, 20, 0, 0]], ['Netflix', [81, 81, 81, 0, 0]], ['No option selected', [198, 0, 0, 0, 0]]]], ['Smart', [['Netflix', [6, 6, 4, 2, 0]], ['No option selected', [41, 0, 0, 0, 0]]]]]],
+    ['2026-12-03', [['Smart+', [['HBO', [3, 3, 2, 1, 0]], ['Netflix', [5, 4, 4, 0, 0]], ['No option selected', [12, 0, 0, 0, 0]]]], ['Smart', [['Disney+', [2, 2, 1, 0, 1]], ['No option selected', [9, 0, 0, 0, 0]]]]]],
+    ['2026-12-04', [['Smart+', [['Disney+', [14, 13, 12, 1, 0]], ['HBO', [9, 9, 8, 1, 0]], ['Netflix', [37, 35, 31, 3, 1]], ['No option selected', [102, 0, 0, 0, 0]]]], ['Smart', [['HBO', [4, 4, 4, 0, 0]], ['Netflix', [7, 7, 5, 2, 0]], ['No option selected', [33, 0, 0, 0, 0]]]]]],
+  ];
+  var vals = function(rs) { return rs.map(function(x) { return [fmt(x)]; }); };
+  var planTot = function(pl) { return sum(pl[1].map(function(o) { return o[1]; })); };
+  var perTot = function(pe) { return sum(pe[1].map(planTot)); };
+  var all = data.reduce(function(a, pe) { return a + 1 + pe[1].reduce(function(b, pl) { return b + 1 + pl[1].length; }, 0); }, 0);
+  row([['Granularity'], ['Period Label'], ['Plan'], ['Streaming Partner'], ['Tariffs'], ['With Options'], ['Day 0'], ['Days 1-4'], ['Days 5+']]);
+  row([['Total', 1, 4]].concat(vals(sum(data.map(perTot)))));
+  data.forEach(function(pe, i) {
+    var n = 1 + pe[1].reduce(function(b, pl) { return b + 1 + pl[1].length; }, 0);
+    row((i ? [] : [['Week', all]]).concat([[pe[0], n], ['Total', 1, 2]], vals(perTot(pe))));
+    pe[1].forEach(function(pl) {
+      row([[pl[0], 1 + pl[1].length], ['Total']].concat(vals(planTot(pl))));
+      pl[1].forEach(function(o) { row([[o[0]]].concat(vals(o[1]))); });
+    });
+  });
+  return t;
+}
+
+/* ── Read the grid table: cells into a matrix (rowspan / colspan resolved), then find the layout ──
+   H = header rows, A = attribute columns on the left, the rest = value columns. */
+function parse(tbl, gsi) {
+  var R = tbl.rows, m = [], W = 0, r, c, k;
+  for (r = 0; r < R.length; r++) {
+    m[r] = m[r] || [];
+    var cells = R[r].cells; c = 0;
+    for (k = 0; k < cells.length; k++) {
+      var el = cells[k];
+      if (el.style && el.style.display === 'none') continue;
+      while (m[r][c]) c++;
+      var o = { t: el.textContent.replace(/\\s+/g, ' ').trim(), r: r, c: c, rs: Math.max(1, el.rowSpan || 1), cs: Math.max(1, el.colSpan || 1) };
+      for (var dr = 0; dr < o.rs && r + dr < R.length; dr++) for (var dc = 0; dc < o.cs; dc++) (m[r + dr] = m[r + dr] || [])[c + dc] = o;
+      c += o.cs;
+    }
+  }
+  for (r = 0; r < m.length; r++) W = Math.max(W, m[r].length);
+  for (r = 0; r < m.length; r++) for (c = 0; c < W; c++) if (!m[r][c]) m[r][c] = { t: '', r: r, c: c, rs: 1, cs: 1 };
+  /* trailing number-like cells per row; the most common count = value columns */
+  var tail = m.map(function(row) { var n = 0; while (n < W && numLike(row[W - 1 - n].t)) n++; return n; });
+  var freq = {}, V = 0, best = 0;
+  tail.forEach(function(n) { if (n > 0 && n < W) freq[n] = (freq[n] || 0) + 1; });
+  for (k in freq) if (freq[k] > best || (freq[k] === best && +k < V)) { best = freq[k]; V = +k; }
+  var A = CONFIG.attrCols > 0 ? Math.min(W - 1, CONFIG.attrCols) : (V ? W - V : 0);
+  V = W - A;
+  function textRow(i) { for (var q = A; q < W; q++) if (!numLike(m[i][q].t)) return true; return false; }
+  var H = 0;
+  while (H < m.length - 1 && textRow(H)) H++;
+  /* the grid model knows how many objects sit in the columns (attributes + "Metrics") — use it when the rows agree */
+  var Hm = gsi && gsi.cols && gsi.cols.length;
+  if (Hm && Hm !== H && Hm < m.length && textRow(Hm - 1)) H = Hm;
+  if (CONFIG.headerRows > 0) H = Math.min(m.length - 1, CONFIG.headerRows);
+  return { m: m, W: W, A: A, H: H };
+}
+
+/* returns { g: parsed grid | null, warn } */
+function readGrid() {
+  var box = mstrGridFind(CONFIG.gridName);
+  if (!box) {
+    if (window.mstrmojo) return { g: null, warn: 'Grid "' + CONFIG.gridName + '" not found on this page \\u2014 check its title' };
+    return { g: parse(previewTable(), null), warn: '' };
+  }
+  gridBox = box;
+  if (CONFIG.gridHide && box.style.visibility !== 'hidden') box.style.visibility = 'hidden';
+  var tbl = mstrGridTable(box);
+  try { mstrGridLoad(box); } catch (e) {}
+  if (!tbl || tbl.rows.length < 2) return { g: null, warn: 'Grid "' + CONFIG.gridName + '" has no rows' };
+  var gd = null; try { gd = mstrGridModel(box); } catch (e) {}
+  var g = parse(tbl, gd && gd.gsi);
+  if (window.console) console.info('[Grid Table] "' + CONFIG.gridName + '": ' + g.H + ' header row(s), ' + g.A + ' attribute column(s), ' + (g.W - g.A) + ' value column(s), ' + (g.m.length - g.H) + ' row(s)');
+  return { g: g, warn: g.A ? '' : 'Could not tell attribute columns from value columns \\u2014 set "Attribute columns" in the configuration' };
+}
+
+/* ── Card ─────────────────────────────────────────────────────── */
+var gridBox = null;
+var card = div('gt-card');
+card.style.background = CONFIG.bgColor;
+card.style.border = CONFIG.borderShow ? '1px solid ' + CONFIG.borderColor : 'none';
+${c.helpId ? `card.setAttribute('data-help-id', ${J(c.helpId)});` : ''}
+var head = div('gt-head', card);
+if (CONFIG.title) { var ttl = div('gt-title', head); ttl.style.color = CONFIG.titleColor; ttl.textContent = CONFIG.title; }
+var chipsEl = div('gt-chips', head); chipsEl.style.fontSize = CONFIG.chipFontSize + 'px';
+var warnEl = div('gt-warn', head, 'span'); warnEl.textContent = '\\u26A0'; warnEl.style.display = 'none';
+var scroll = div('gt-scroll', card);
+scroll.style.fontSize = CONFIG.fontSize + 'px'; scroll.style.color = CONFIG.textColor;
+rootEl.appendChild(card);
+function setWarn(w) {
+  warnEl.style.display = w ? '' : 'none'; warnEl.title = w || '';
+  if (w && window.console) console.warn('[Grid Table] ' + w);
+}
+
+/* ── Table ────────────────────────────────────────────────────── */
+var tblEl = null;
+function render(g) {
+  var m = g.m, W = g.W, A = g.A, H = g.H, N = m.length, r, c;
+  var tbl = document.createElement('table'); tbl.className = 'gt-tbl-' + uid;
+  var line = '2px solid ' + CONFIG.lineColor, rl = '1px solid ' + CONFIG.rowLineColor, rh = CONFIG.rowHeight;
+  /* header: MSTR cells as they are (with their spans), clipped to the header rows */
+  var thead = tbl.createTHead();
+  for (r = 0; r < H; r++) {
+    var htr = thead.insertRow();
+    for (c = 0; c < W; c++) {
+      var o = m[r][c];
+      if (o.c !== c || o.r !== r) continue;   // covered by a cell to the left / above
+      var th = document.createElement('th'); htr.appendChild(th);
+      th.textContent = o.t; th.style.background = CONFIG.headerBg; th.style.color = CONFIG.headerColor;
+      var rs = Math.min(o.rs, H - r); if (rs > 1) { th.rowSpan = rs; th.style.verticalAlign = 'top'; } if (o.cs > 1) th.colSpan = o.cs;
+      if (c >= A) th.className = 'gt-r-' + uid;
+      if (CONFIG.headerLine === 'all' || (CONFIG.headerLine === 'last' && r + rs === H)) th.style.borderBottom = line;
+    }
+  }
+  /* body: Total level = first attribute column that says "Total" (A = detail row) */
+  var lvl = [], key = {}, parent = [];
+  function path(i, t) { var s = []; for (var q = 0; q < t; q++) s.push(m[i][q].t); return s.join('\\u0001') + '#' + t; }
+  for (r = H; r < N; r++) {
+    var L = A;
+    for (c = 0; c < A; c++) if (TOTALS[norm(m[r][c].t)]) { L = c; break; }
+    lvl[r] = L;
+    if (L < A && key[path(r, L)] === undefined) key[path(r, L)] = r;
+  }
+  /* nearest Total: the deepest Total row of the same group, above or below */
+  for (r = H; r < N; r++) {
+    parent[r] = -1;
+    if (lvl[r] === 0) continue;   // grand total: no percent
+    for (var t = lvl[r] - 1; t >= 0; t--) { var p = key[path(r, t)]; if (p !== undefined && p !== r) { parent[r] = p; break; } }
+  }
+  var metric = [];
+  for (c = A; c < W; c++) { var mn = H ? m[H - 1][c].t : ''; metric[c] = PCT_ALL || !!PCT[norm(mn)]; }
+  /* group cells: same text as the row above and the group to the left continues → one merged cell */
+  var span = [];   // span[r][c] = rows covered by the cell starting here, 0 = covered by a cell above
+  for (r = H; r < N; r++) span[r] = [];
+  for (c = 0; c < A; c++) {
+    var start = -1;
+    for (r = H; r < N; r++) {
+      var isGrp = c < lvl[r];
+      var cont = isGrp && start >= 0 && r > H && c < lvl[r - 1] && m[r][c].t === m[r - 1][c].t && (c === 0 || span[r][c - 1] === 0);
+      if (cont) { span[start][c]++; span[r][c] = 0; }
+      else { start = isGrp ? r : -1; span[r][c] = isGrp ? 1 : -1; }
+    }
+  }
+  var tbody = tbl.createTBody(), stickies = [], dec = CONFIG.pctDecimals, alpha = Math.round(CONFIG.barOpacity / 100 * 255);
+  var barBg = 'linear-gradient(90deg, ' + CONFIG.barColor + (alpha < 16 ? '0' : '') + alpha.toString(16) + ', ' + CONFIG.barColor + '1A)';
+  for (r = H; r < N; r++) {
+    var tr = tbody.insertRow(), tot = lvl[r] < A;
+    for (c = 0; c < A; c++) {
+      if (c < lvl[r]) {
+        if (!span[r][c]) continue;
+        var gtd = tr.insertCell(); gtd.className = 'gt-grp-' + uid; gtd.style.borderBottom = rl;
+        if (span[r][c] > 1) gtd.rowSpan = span[r][c];
+        var sd = div(CONFIG.stickyGroups ? 'gt-stick' : '', gtd); sd.style.lineHeight = rh + 'px'; sd.textContent = m[r][c].t;
+        if (CONFIG.stickyGroups) stickies.push(sd);
+      } else {   // the Total cell covers the rest of the attribute columns
+        var ttd = tr.insertCell(); ttd.textContent = m[r][c].t; ttd.colSpan = A - c; ttd.className = 'gt-tot-' + uid;
+        ttd.style.cssText = 'height:' + rh + 'px;border-bottom:' + rl + ';background:' + CONFIG.totalBg + ';color:' + CONFIG.totalColor;
+        break;
+      }
+    }
+    for (c = A; c < W; c++) {
+      var vtd = tr.insertCell(), txt = m[r][c].t;
+      vtd.className = 'gt-v-' + uid + (tot ? ' gt-tot-' + uid : '');
+      vtd.style.borderBottom = rl;
+      if (tot) { vtd.style.background = CONFIG.totalBg; vtd.style.color = CONFIG.totalColor; }
+      var vc = div('gt-vc', vtd); vc.style.height = rh + 'px';
+      if (metric[c] && CONFIG.barShow) vc.style.minWidth = '8.5em';   // room for a readable bar
+      var pctTxt = '', share = -1;
+      if (metric[c] && parent[r] >= 0) {
+        var v = parseNum(txt), b = parseNum(m[parent[r]][c].t);
+        if (!isNaN(v) && b > 0) { share = v / b; pctTxt = (share * 100).toFixed(dec) + '%'; }
+      }
+      if (CONFIG.barShow && share > 0) { var bar = div('gt-bar', vc); bar.style.width = Math.min(100, share * 100) + '%'; bar.style.background = barBg; }
+      var ns = div('gt-n', vc, 'span'); ns.textContent = txt;
+      if (CONFIG.pctShow && metric[c]) { var ps = div('gt-p', vc, 'span'); ps.style.color = CONFIG.pctColor; ps.textContent = pctTxt; }
+    }
+  }
+  if (tblEl && tblEl.parentNode) tblEl.parentNode.removeChild(tblEl);
+  tblEl = tbl; tblEl.stickies = stickies;
+  scroll.appendChild(tbl);
+  layout();
+}
+/* sticky header rows sit under each other; group values stick just under the header */
+function layout() {
+  if (!tblEl) return;
+  var thead = tblEl.tHead, hh = 0;
+  if (thead) {
+    for (var i = 0; i < thead.rows.length; i++) {
+      var top = thead.rows[i].offsetTop;
+      for (var k = 0; k < thead.rows[i].cells.length; k++) thead.rows[i].cells[k].style.top = top + 'px';
+    }
+    hh = thead.offsetHeight;
+  }
+  tblEl.stickies.forEach(function(s) { s.style.top = hh + 'px'; });
+}
+
+/* ── Attribute chips → the page's Attribute/Metric selector ── */
+var selRoot = null, waitTimer = 0, pending = null;
+function leaves(rootNode) {
+  var out = [], all = rootNode.querySelectorAll('*');
+  for (var i = 0; i < all.length; i++) {
+    var e = all[i];
+    if (e.children.length || e.tagName === 'SCRIPT' || e.tagName === 'STYLE') continue;
+    var t = e.textContent.replace(/\\s+/g, ' ').trim();
+    if (t && t.length <= 60) out.push({ el: e, t: t });
+  }
+  return out;
+}
+/* the selector = the element (outside this card and the grid) that holds the most of the grid's header names */
+function findSelector(names) {
+  if (selRoot && document.body.contains(selRoot)) return selRoot;
+  selRoot = null;
+  if (!window.mstrmojo) return null;
+  if (CONFIG.selectorName) {
+    selRoot = mstrGridFind(CONFIG.selectorName);
+    if (!selRoot) { var a = document.querySelectorAll('[aria-label]'); for (var q = 0; q < a.length; q++) if (a[q].getAttribute('aria-label').indexOf(CONFIG.selectorName) === 0 && !card.contains(a[q])) { selRoot = a[q]; break; } }
+    return selRoot;
+  }
+  var want = {}; names.forEach(function(n) { want[norm(n)] = 1; });
+  var score = [], bestN = 1, best = null;
+  leaves(document.body).forEach(function(x) {
+    if (!want[norm(x.t)] || card.contains(x.el) || (gridBox && gridBox.contains(x.el)) || rootEl.contains(x.el)) return;
+    for (var p = x.el.parentNode, d = 0; p && p !== document.body && d < 10; p = p.parentNode, d++) {
+      if ((gridBox && p.contains(gridBox)) || p.contains(rootEl)) break;
+      var s = null; for (var i = 0; i < score.length; i++) if (score[i].el === p) { s = score[i]; break; }
+      if (!s) { s = { el: p, n: {}, c: 0, d: d }; score.push(s); }
+      if (!s.n[norm(x.t)]) { s.n[norm(x.t)] = 1; s.c++; }
+    }
+  });
+  score.forEach(function(s) { if (s.c > bestN || (s.c === bestN && best && best.contains(s.el))) { bestN = s.c; best = s.el; } });
+  selRoot = best;
+  return selRoot;
+}
+function fire(el) {
+  var rc = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, view: window, button: 0, clientX: rc.left + rc.width / 2, clientY: rc.top + rc.height / 2 };
+  ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].forEach(function(type) {
+    var E = type.indexOf('pointer') === 0 && window.PointerEvent ? window.PointerEvent : MouseEvent;
+    el.dispatchEvent(new E(type, o));
+  });
+}
+function clickItem(name) {
+  if (!selRoot) return false;
+  var hit = leaves(selRoot).filter(function(x) { return norm(x.t) === norm(name); })[0];
+  if (!hit) return false;
+  for (var p = hit.el, d = 0; p && d < 4; p = p.parentNode, d++) {
+    var inp = p.querySelector && p.querySelector('input[type=checkbox],input[type=radio]');
+    if (inp) { inp.click(); return true; }
+    if (p === selRoot) break;
+  }
+  fire(hit.el);
+  return true;
+}
+var chipState = {};
+function renderChips(g) {
+  if (!CONFIG.chipsShow) return;
+  var names = [], seen = {}, r, c;
+  if (g) for (r = 0; r < g.H; r++) for (c = 0; c < g.W; c++) { var t = g.m[r][c].t; if (t && !seen[norm(t)]) { seen[norm(t)] = 1; names.push(t); } }
+  var items = list(CONFIG.chipItems), sel = findSelector(names);
+  if (!items.length && sel) {
+    var got = {}; leaves(sel).forEach(function(x) { if (!got[norm(x.t)] && isNaN(parseNum(x.t))) { got[norm(x.t)] = 1; items.push(x.t); } });
+  }
+  if (!items.length && !window.mstrmojo) items = ['Granularity', 'Period Label', 'Sales Channel', 'Plan', 'Streaming Partner', 'Product Option'];
+  if (sel && CONFIG.selectorHide) { var hb = sel.closest ? (sel.closest('.mstrmojo-VIBox') || sel) : sel; if (hb.style.visibility !== 'hidden') hb.style.visibility = 'hidden'; }
+  chipsEl.textContent = '';
+  items.forEach(function(name) {
+    var on = window.mstrmojo || chipState[norm(name)] === undefined ? !!seen[norm(name)] : chipState[norm(name)];
+    var ch = div('gt-chip', chipsEl); ch.textContent = name; ch.title = (on ? 'Hide ' : 'Show ') + name;
+    if (pending === name) ch.classList.add('gt-wait-' + uid);
+    ch.style.background = on ? CONFIG.chipOnBg : CONFIG.chipOffBg; ch.style.color = on ? CONFIG.chipOnColor : CONFIG.chipOffColor;
+    ch.addEventListener('click', function(e) {
+      e.stopPropagation();
+      if (!window.mstrmojo) { chipState[norm(name)] = !on; renderChips(g); return; }   // configurator preview: look only
+      if (pending) return;
+      findSelector(names);
+      if (!clickItem(name)) { setWarn('"' + name + '" not found in the Attribute/Metric selector' + (CONFIG.selectorName ? ' "' + CONFIG.selectorName + '"' : ' \\u2014 set its title in the configuration')); return; }
+      pending = name; ch.classList.add('gt-wait-' + uid);
+      clearTimeout(waitTimer);
+      waitTimer = setTimeout(function() { pending = null; ch.classList.remove('gt-wait-' + uid); }, 8000);
+    });
+  });
+  chipsEl.style.display = items.length ? '' : 'none';
+  if (window.mstrmojo && !sel) return 'Attribute/Metric selector not found' + (CONFIG.selectorName ? ': "' + CONFIG.selectorName + '"' : ' \\u2014 set its title in the configuration');
+  return '';
+}
+
+/* ── Expand: move the card into a centered overlay ── */
+var expanded = false, backdrop = null;
+if (CONFIG.expandShow) {
+  var EXPAND_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>';
+  var CLOSE_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>';
+  var expBtn = div('gt-exp', head, 'span'); expBtn.title = 'Expand'; expBtn.innerHTML = EXPAND_SVG;
+  backdrop = div('gt-backdrop');
+  var modal = div('gt-modal', backdrop);
+  modal.style.width = CONFIG.expandSize + 'vw'; modal.style.height = CONFIG.expandSize + 'vh';
+  var setExpanded = function(on) {
+    expanded = on;
+    if (on) { document.body.appendChild(backdrop); modal.appendChild(card); card.classList.add('gt-big-' + uid); expBtn.innerHTML = CLOSE_SVG; expBtn.title = 'Close'; }
+    else { rootEl.appendChild(card); if (backdrop.parentNode) backdrop.parentNode.removeChild(backdrop); card.classList.remove('gt-big-' + uid); expBtn.innerHTML = EXPAND_SVG; expBtn.title = 'Expand'; }
+    layout();
+  };
+  expBtn.addEventListener('click', function(e) { e.stopPropagation(); setExpanded(!expanded); });
+  backdrop.addEventListener('mousedown', function(e) { if (e.target === backdrop) setExpanded(false); });
+  document.addEventListener('keydown', function(e) { if (expanded && (e.key === 'Escape' || e.keyCode === 27)) setExpanded(false); });
+}
+if (!CONFIG.title && !CONFIG.chipsShow) { var sp = div('gt-sp'); head.insertBefore(sp, warnEl); }
+
+/* ── Load, re-load when the source grid re-renders (page selector / chip / filter change) ── */
+var lastSig = null, emptyEl = null;
+function load() {
+  var res = readGrid(), g = res.g;
+  var sig = g ? g.H + '|' + g.A + '|' + g.m.map(function(row) { return row.map(function(o) { return o.t + '@' + o.r + ',' + o.c; }).join('\\u0001'); }).join('\\u0002') : 'x' + res.warn;
+  var chipWarn = renderChips(g);
+  setWarn(res.warn || chipWarn);
+  if (sig === lastSig) return;
+  lastSig = sig;
+  if (pending) { pending = null; clearTimeout(waitTimer); }
+  var st = scroll.scrollTop, sl = scroll.scrollLeft;
+  if (emptyEl) { scroll.removeChild(emptyEl); emptyEl = null; }
+  if (g && g.m.length > g.H) render(g);
+  else {
+    if (tblEl && tblEl.parentNode) tblEl.parentNode.removeChild(tblEl);
+    tblEl = null; emptyEl = div('gt-empty', scroll); emptyEl.textContent = res.warn || 'No data';
+  }
+  scroll.scrollTop = st; scroll.scrollLeft = sl;
+}
+if (window.ResizeObserver) new ResizeObserver(function() { requestAnimationFrame(layout); }).observe(scroll);
+load();
+setTimeout(layout, 300);
+if (window.mstrmojo) mstrGridWatch(load, 'gt-card-' + uid);
+})();
+<\/script>
+</body>
+</html>`;
+  }
+},
+
 ]; // end ELEMENTS
