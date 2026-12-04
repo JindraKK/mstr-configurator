@@ -5824,6 +5824,8 @@ if (window.mstrmojo) mstrGridWatch(load, 'ssc-card-' + uid);
       { key: 'pctShow',        label: 'Show percent after the value',      type: 'boolean', default: true },
       { key: 'pctDecimals',    label: 'Percent decimal places',            type: 'number',  default: 1, min: 0, max: 3 },
       { key: 'pctColor',       label: 'Percent color',                     type: 'color',   default: '#8F8F8F' },
+      { key: 'ratioColumns',   label: 'Percent of another column in the same row ("Column = base column (options)", ";"-separated). Only on Total rows unless "all rows"; "line" = thin line under the value instead of the bar', type: 'text', default: 'With Options = Tariffs (line)' },
+      { key: 'lineOpacity',    label: 'Thin line opacity (%)',             type: 'number',  default: 70, min: 5, max: 100 },
       { key: 'barShow',        label: 'Show bar behind the value (like Excel data bars)', type: 'boolean', default: true },
       { key: 'barColor',       label: 'Bar color',                         type: 'color',   default: '#E20074' },
       { key: 'barOpacity',     label: 'Bar opacity (%)',                   type: 'number',  default: 45, min: 5, max: 100 },
@@ -5898,6 +5900,7 @@ if (window.mstrmojo) mstrGridWatch(load, 'ssc-card-' + uid);
 .gt-tot-INSTANCE { font-weight:bold; }
 .gt-vc-INSTANCE { position:relative; display:flex; justify-content:flex-end; align-items:center; gap:8px; }
 .gt-bar-INSTANCE { position:absolute; left:0; top:5px; bottom:5px; border-radius:2px; pointer-events:none; }
+.gt-line-INSTANCE { position:absolute; left:0; bottom:3px; height:2px; border-radius:1px; pointer-events:none; }
 .gt-n-INSTANCE, .gt-p-INSTANCE { position:relative; }
 .gt-p-INSTANCE { min-width:3.4em; text-align:right; font-size:0.88em; font-weight:normal; }
 .gt-backdrop-INSTANCE { position:fixed; top:0; left:0; right:0; bottom:0; z-index:9000; background:rgba(0,0,0,0.6); display:flex; align-items:center; justify-content:center; animation:gt-fadein-INSTANCE 0.18s ease-out; }
@@ -5938,7 +5941,9 @@ var CONFIG = {
   pctShow:       ${c.pctShow},
   pctDecimals:   ${c.pctDecimals},
   pctColor:      ${J(c.pctColor)},
-  barShow:       ${c.barShow},
+  ratioColumns:  ${J(c.ratioColumns)},  // "Column = base column (all rows, line); ..." → percent of the base column in the same row
+  lineOpacity:   ${c.lineOpacity},      // % (thin line of the "line" pairs)
+  barShow:      ${c.barShow},
   barColor:      ${J(c.barColor)},
   barOpacity:    ${c.barOpacity},       // %
   headerLine:    ${J(c.headerLine)},    // 'last' | 'all' | 'none'
@@ -5989,6 +5994,14 @@ function desc(e) {
 function chain(e, stop, n) { var out = []; for (var d = 0; e && e !== stop && d < (n || 5); e = e.parentNode, d++) out.push(desc(e)); return out.join(' < '); }
 var TOTALS = {}; list(CONFIG.totalLabel).forEach(function(t) { TOTALS[norm(t)] = 1; });
 var PCT_ALL = CONFIG.pctColumns.trim() === '*', PCT = {}; list(CONFIG.pctColumns).forEach(function(t) { PCT[norm(t)] = 1; });
+/* "Day 0 = With Options (all rows, line)" → RATIO['day 0'] = { base: 'with options', all: true, line: true } */
+var RATIO = {}; list(CONFIG.ratioColumns).forEach(function(t) {
+  var p = t.split('='); if (p.length !== 2 || !p[0].trim()) return;
+  var opt = '', mo = /\\(([^)]*)\\)\\s*$/.exec(p[1]);
+  if (mo) { opt = mo[1].toLowerCase(); p[1] = p[1].slice(0, mo.index); }
+  if (!p[1].trim()) return;
+  RATIO[norm(p[0])] = { base: norm(p[1]), all: /\\ball\\b/.test(opt), line: /\\bline\\b/.test(opt) };
+});
 function div(cls, parent, tag) { var e = document.createElement(tag || 'div'); if (cls) e.className = cls + '-' + uid; if (parent) parent.appendChild(e); return e; }
 
 /* ── Configurator preview: made-up grids built like MSTR builds them (rowspan / colspan) ── */
@@ -6155,6 +6168,19 @@ function render(g) {
   }
   var metric = [];
   for (c = A; c < W; c++) { var mn = H ? m[H - 1][c].t : ''; metric[c] = PCT_ALL || !!PCT[norm(mn)]; }
+  /* "With Options = Tariffs": the base column has that header and the same headers above it (pivot: same week) */
+  var ratio = [], rdef = [];
+  for (c = A; c < W; c++) {
+    ratio[c] = -1;
+    var want = H ? RATIO[norm(m[H - 1][c].t)] : undefined;
+    if (!want) continue;
+    rdef[c] = want;
+    for (var bc = A; bc < W && ratio[c] < 0; bc++) {
+      if (bc === c || norm(m[H - 1][bc].t) !== want.base) continue;
+      var same = true; for (var hr = 0; hr < H - 1; hr++) if (m[hr][bc].t !== m[hr][c].t) { same = false; break; }
+      if (same) ratio[c] = bc;
+    }
+  }
   /* group cells: same text as the row above and the group to the left continues → one merged cell */
   var span = [];   // span[r][c] = rows covered by the cell starting here, 0 = covered by a cell above
   for (r = H; r < N; r++) span[r] = [];
@@ -6169,6 +6195,7 @@ function render(g) {
   }
   var tbody = tbl.createTBody(), stickies = [], dec = CONFIG.pctDecimals, alpha = Math.round(CONFIG.barOpacity / 100 * 255);
   var barBg = 'linear-gradient(90deg, ' + CONFIG.barColor + (alpha < 16 ? '0' : '') + alpha.toString(16) + ', ' + CONFIG.barColor + '1A)';
+  var la = Math.round(CONFIG.lineOpacity / 100 * 255), lineBg = CONFIG.barColor + (la < 16 ? '0' : '') + la.toString(16);
   for (r = H; r < N; r++) {
     var tr = tbody.insertRow(), tot = lvl[r] < A;
     for (c = 0; c < A; c++) {
@@ -6190,15 +6217,17 @@ function render(g) {
       vtd.style.borderBottom = rl;
       if (tot) { vtd.style.background = CONFIG.totalBg; vtd.style.color = CONFIG.totalColor; }
       var vc = div('gt-vc', vtd); vc.style.height = rh + 'px';
-      if (metric[c] && CONFIG.barShow) vc.style.minWidth = '8.5em';   // room for a readable bar
-      var pctTxt = '', share = -1;
-      if (metric[c] && parent[r] >= 0) {
-        var v = parseNum(txt), b = parseNum(m[parent[r]][c].t);
-        if (!isNaN(v) && b > 0) { share = v / b; pctTxt = (share * 100).toFixed(dec) + '%'; }
+      var useRatio = ratio[c] >= 0 && (tot || rdef[c].all), asLine = ratio[c] >= 0 && rdef[c].line;
+      if ((metric[c] || ratio[c] >= 0) && CONFIG.barShow) vc.style.minWidth = '8.5em';   // room for a readable bar
+      var pctTxt = '', share = -1, v = parseNum(txt), b = NaN;
+      if (useRatio) b = parseNum(m[r][ratio[c]].t);
+      else if (metric[c] && parent[r] >= 0) b = parseNum(m[parent[r]][c].t);
+      if (!isNaN(v) && b > 0) { share = v / b; pctTxt = (share * 100).toFixed(dec) + '%'; }
+      if (CONFIG.barShow && share > 0) {
+        var bar = div(asLine ? 'gt-line' : 'gt-bar', vc); bar.style.width = Math.min(100, share * 100) + '%'; bar.style.background = asLine ? lineBg : barBg;
       }
-      if (CONFIG.barShow && share > 0) { var bar = div('gt-bar', vc); bar.style.width = Math.min(100, share * 100) + '%'; bar.style.background = barBg; }
       var ns = div('gt-n', vc, 'span'); ns.textContent = txt;
-      if (CONFIG.pctShow && metric[c]) { var ps = div('gt-p', vc, 'span'); ps.style.color = CONFIG.pctColor; ps.textContent = pctTxt; }
+      if (CONFIG.pctShow && (metric[c] || ratio[c] >= 0)) { var ps = div('gt-p', vc, 'span'); ps.style.color = CONFIG.pctColor; ps.textContent = pctTxt; }
     }
   }
   if (tblEl && tblEl.parentNode) tblEl.parentNode.removeChild(tblEl);
