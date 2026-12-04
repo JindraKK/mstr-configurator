@@ -103,6 +103,19 @@ function readJsonString(src, pos) {
   }
   return null;
 }
+// Read a JSON list of strings starting at src[pos] === '[' → the items joined with "; " (how the field is typed)
+function readJsonList(src, pos) {
+  if (src[pos] !== '[') return null;
+  for (var j = pos + 1, inStr = false; j < src.length; j++) {
+    if (inStr) { if (src[j] === '\\') j++; else if (src[j] === '"') inStr = false; continue; }
+    if (src[j] === '"') inStr = true;
+    else if (src[j] === ']') {
+      try { var a = JSON.parse(src.slice(pos, j + 1)); } catch (e) { return null; }
+      return Array.isArray(a) && a.every(function(x) { return typeof x === 'string'; }) ? a.join('; ') : null;
+    }
+  }
+  return null;
+}
 function decodeEntities(s) {
   return s.split('&lt;').join('<').split('&gt;').join('>').split('&quot;').join('"').split('&amp;').join('&');
 }
@@ -149,7 +162,10 @@ function sentinelPass(el, L, Lmap, src, S) {
   while ((m = re.exec(T))) occ.push({ s: m.index, e: m.index + m[0].length, id: m[0] });
   occ.forEach(function(o) {   // widen to the quotes / {[ ]} wrapped around the sentinel
     if (T.slice(o.s - 2, o.s) === '="' && T[o.e] === '"') o.form = 'raw';   // HTML attribute: value runs to the closing quote
-    else if (T[o.s - 1] === '"' && T[o.e] === '"') { o.s--; o.e++; o.form = 'json'; }
+    else if (T[o.s - 1] === '"' && T[o.e] === '"') {
+      o.s--; o.e++; o.form = 'json';
+      if (T[o.s - 1] === '[' && T[o.e] === ']') { o.s--; o.e++; o.form = 'jsonlist'; }   // ";"-separated text written as a JSON list
+    }
     else if (T.slice(o.s - 2, o.s) === '{[' && T.slice(o.e, o.e + 2) === ']}') { o.s -= 2; o.e += 2; o.form = 'mstr'; }
     else o.form = 'raw';
   });
@@ -174,7 +190,11 @@ function sentinelPass(el, L, Lmap, src, S) {
     });
     if (at < 0) return;
     var vs = at + prefix.length, raw = null, endN = vs;
-    if (o.form === 'json') {
+    if (o.form === 'jsonlist') {
+      raw = readJsonList(src, Lmap[vs]);
+      if (raw === null) return;
+      endN = vs + 1;
+    } else if (o.form === 'json') {
       raw = readJsonString(src, Lmap[vs]);
       if (raw === null) return;
       endN = vs + 1;
