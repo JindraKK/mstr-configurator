@@ -2,6 +2,31 @@
    MSTR HTML Configurator — element definitions
    ══════════════════════════════════════════════════════════════ */
 
+/* Shared number reading — injected before each element's parseNum. Inside a template literal: escape backslashes twice. */
+var NUM_JS = `/* ── Numbers as MSTR shows them, in any locale: "1,105" / "1.105" / "1 105" / "1'105" = 1105,
+   "1.105,5" = "1,105.5" = 1105.5. Returns the number written with a dot and no thousands separator
+   (other characters such as "%", "(", ")" are kept). One separator followed by exactly three digits ("1.105",
+   "1,105") is ambiguous. The page's numbers decide: "12,5", "1.105.000" or "1.105,5" show which separator is the
+   decimal one (remembered in window.mstrNumDec, shared by all containers). Until such a number is seen, the
+   ambiguous one counts as thousands (dashboards show counts far more often than three decimals). */
+function numNorm(s) {
+  s = String(s == null ? '' : s).replace(/[\\s\\u00a0\\u2007\\u2009\\u202f'\\u2019]/g, '').replace(/\\u2212/g, '-');
+  var d = s.lastIndexOf('.'), c = s.lastIndexOf(',');
+  function learn(dec) { if (!window.mstrNumDec) window.mstrNumDec = dec; }
+  if (d >= 0 && c >= 0) {   // both: the last one is the decimal separator
+    var dec = d > c ? '.' : ',', grp = dec === '.' ? ',' : '.';
+    if (/[0-9]/.test(s)) learn(dec);
+    return s.split(grp).join('').replace(dec, '.');
+  }
+  var ch = d >= 0 ? '.' : c >= 0 ? ',' : '', other = ch === '.' ? ',' : '.';
+  if (!ch) return s;
+  if (s.split(ch).length > 2) { if (/^[^0-9]*[0-9]{1,3}([.,][0-9]{3})+[^0-9]*$/.test(s)) learn(other); return s.split(ch).join(''); }   // "1.105.000"
+  if (/^[^0-9]*[1-9][0-9]{0,2}[.,][0-9]{3}[^0-9]*$/.test(s)) return window.mstrNumDec === ch ? s.replace(ch, '.') : s.split(ch).join('');   // "1.105"
+  if (/[0-9][.,][0-9]/.test(s) && !/[.,][0-9]{3}([^0-9]|$)/.test(s)) learn(ch);   // "12,5", "0.25"
+  return s.replace(ch, '.');
+}
+`;
+
 /* Shared MSTR grid reader — injected into elements that can read a grid visualization on the page
    (Multi-Series Trend Chart, KPI Breakdown, Last Data Update Info …). Inside a template literal: escape backslashes twice. */
 var GRID_JS = `/* ── MSTR grid reader ─────────────────────────────────────────────
@@ -447,10 +472,11 @@ function readConcat() {
   var lbls = rawLabels.split(CONFIG.separator).map(function(v) { return v.trim(); }).filter(function(v) { return v.length > 0; });
   return { values: vals, labels: lbls.length > vals.length ? lbls.slice(lbls.length - vals.length) : lbls, rows: [], warn: '' };
 }
+${NUM_JS}
 function gridNum(s) {
   var pct = s.indexOf('%') >= 0;
   s = s.replace(/[\\s\\u00a0%]/g, '').replace(/\\u2212/g, '-').replace(/^\\((.*)\\)$/, '-$1');
-  if (/^[-+]?[0-9]{1,3}(,[0-9]{3})+([.][0-9]+)?$/.test(s)) s = s.split(',').join(''); else s = s.replace(',', '.');
+  s = numNorm(s);
   if (!/^[-+]?([0-9]+([.][0-9]*)?|[.][0-9]+)$/.test(s)) return NaN;
   return pct && CONFIG.valueIsPercent ? parseFloat(s) / 100 : parseFloat(s);  // "28.1%" is already x100
 }
@@ -2536,10 +2562,10 @@ var rootEl = document.getElementById('tlc-root-' + uid);
 var SVGNS = 'http://www.w3.org/2000/svg';
 
 /* ── Data ─────────────────────────────────────────────────────── */
+${NUM_JS}
 function parseNum(s) {
   s = s.split(' ').join('').split(String.fromCharCode(160)).join('');
-  if (/^-?[0-9]{1,3}(,[0-9]{3})+([.][0-9]+)?$/.test(s)) s = s.split(',').join('');
-  else s = s.replace(',', '.');
+  s = numNorm(s);
   return parseFloat(s);
 }
 function grab(id) { return ((document.getElementById(id + '-' + uid) || {}).textContent || '').split(CONFIG.separator); }
@@ -3267,10 +3293,10 @@ var rootEl = document.getElementById('tlc-root-' + uid);
 var SVGNS = 'http://www.w3.org/2000/svg';
 
 /* ── Data ─────────────────────────────────────────────────────── */
+${NUM_JS}
 function parseNum(s) {
   s = s.split(' ').join('').split(String.fromCharCode(160)).join('');
-  if (/^-?[0-9]{1,3}(,[0-9]{3})+([.][0-9]+)?$/.test(s)) s = s.split(',').join('');
-  else s = s.replace(',', '.');
+  s = numNorm(s);
   return parseFloat(s);
 }
 function parseSeries(key) {
@@ -3862,10 +3888,10 @@ var rootEl = document.getElementById('kps-root-INSTANCE');
 if (rootEl) rootEl.id = 'kps-root-' + uid;
 
 /* ── Data ─────────────────────────────────────────────────────── */
+${NUM_JS}
 function parseNum(s) {
   s = s.split(' ').join('').split(String.fromCharCode(160)).join('').split('%').join('');
-  if (/^[-+]?[0-9]{1,3}(,[0-9]{3})+([.][0-9]+)?$/.test(s)) s = s.split(',').join('');
-  else s = s.replace(',', '.');
+  s = numNorm(s);
   return /^[-+]?([0-9]+([.][0-9]*)?|[.][0-9]+)$/.test(s) ? parseFloat(s) : NaN;  // strict: text such as '6h 24m' is NOT a number → shown as-is
 }
 function fmtFull(x) { return x.toLocaleString('en-US', { minimumFractionDigits: CONFIG.valueDecimals, maximumFractionDigits: CONFIG.valueDecimals }); }
@@ -4247,10 +4273,10 @@ var rootEl = document.getElementById('kpb-root-INSTANCE');
 if (rootEl) rootEl.id = 'kpb-root-' + uid;
 
 /* ── Data ─────────────────────────────────────────────────────── */
+${NUM_JS}
 function parseNum(s) {
   s = s.split(' ').join('').split(String.fromCharCode(160)).join('').split('%').join('');
-  if (/^[-+]?[0-9]{1,3}(,[0-9]{3})+([.][0-9]+)?$/.test(s)) s = s.split(',').join('');
-  else s = s.replace(',', '.');
+  s = numNorm(s);
   return /^[-+]?([0-9]+([.][0-9]*)?|[.][0-9]+)$/.test(s) ? parseFloat(s) : NaN;
 }
 function fmtFull(x) { return x.toLocaleString('en-US', { minimumFractionDigits: CONFIG.valueDecimals, maximumFractionDigits: CONFIG.valueDecimals }); }
@@ -4650,11 +4676,11 @@ var rootEl = document.getElementById('tlc-root-' + uid);
 var SVGNS = 'http://www.w3.org/2000/svg';
 
 /* ── Data ─────────────────────────────────────────────────────── */
+${NUM_JS}
 function parseNum(s) {
   s = s.split(' ').join('').split(String.fromCharCode(160)).join('');
   if (/^[(].*[)]$/.test(s)) return -parseNum(s.slice(1, -1));  // MSTR negative format "(1,234)"
-  if (/^-?[0-9]{1,3}(,[0-9]{3})+([.][0-9]+)?$/.test(s)) s = s.split(',').join('');
-  else s = s.replace(',', '.');
+  s = numNorm(s);
   return parseFloat(s);
 }
 function grab(id) { var s = ((document.getElementById(id + '-' + uid) || {}).textContent || '').trim(); return s ? s.split(CONFIG.separator) : []; }
@@ -5249,10 +5275,10 @@ var rootEl = document.getElementById('sbc-root-INSTANCE');
 if (rootEl) rootEl.id = 'sbc-root-' + uid;
 
 /* ── Data ─────────────────────────────────────────────────────── */
+${NUM_JS}
 function parseNum(s) {
   s = String(s || '').split(' ').join('').split(String.fromCharCode(160)).join('').split('%').join('');
-  if (/^[-+]?[0-9]{1,3}(,[0-9]{3})+([.][0-9]+)?$/.test(s)) s = s.split(',').join('');
-  else s = s.replace(',', '.');
+  s = numNorm(s);
   return /^[-+]?([0-9]+([.][0-9]*)?|[.][0-9]+)$/.test(s) ? parseFloat(s) : NaN;
 }
 /* compare texts ignoring case, dash type (- – —) and spaces around dashes */
@@ -5536,10 +5562,10 @@ if (rootEl) rootEl.id = 'ssc-root-' + uid;
 ${GRID_JS}
 ${PERIOD_JS}
 /* ── Data ─────────────────────────────────────────────────────── */
+${NUM_JS}
 function parseNum(s) {
   s = s.split(' ').join('').split(String.fromCharCode(160)).join('').split('%').join('');
-  if (/^[-+]?[0-9]{1,3}(,[0-9]{3})+([.][0-9]+)?$/.test(s)) s = s.split(',').join('');
-  else s = s.replace(',', '.');
+  s = numNorm(s);
   return /^[-+]?([0-9]+([.][0-9]*)?|[.][0-9]+)$/.test(s) ? parseFloat(s) : NaN;
 }
 function norm(s) { return String(s).trim().toLowerCase(); }
@@ -6002,10 +6028,10 @@ ${GRID_JS}
 /* ── Helpers ──────────────────────────────────────────────────── */
 function norm(s) { return String(s).replace(/\\s+/g, ' ').trim().toLowerCase(); }
 function list(s) { return String(s).split(';').map(function(x) { return x.trim(); }).filter(Boolean); }
+${NUM_JS}
 function parseNum(s) {
   s = String(s).split(' ').join('').split(String.fromCharCode(160)).join('').split('%').join('');
-  if (/^[-+]?[0-9]{1,3}(,[0-9]{3})+([.][0-9]+)?$/.test(s)) s = s.split(',').join('');
-  else s = s.replace(',', '.');
+  s = numNorm(s);
   return /^[-+]?([0-9]+([.][0-9]*)?|[.][0-9]+)$/.test(s) ? parseFloat(s) : NaN;
 }
 function numLike(t) { return t === '' || t === '-' || !isNaN(parseNum(t)); }
