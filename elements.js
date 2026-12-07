@@ -5849,6 +5849,10 @@ if (window.mstrmojo) mstrGridWatch(load, 'ssc-card-' + uid);
       { key: 'expandShow',     label: 'Show expand button (⤢)',            type: 'boolean', default: true },
       { key: 'expandSize',     label: 'Expanded size (% of window)',       type: 'number',  default: 90, min: 50, max: 100 },
     ]},
+    { name: 'Download', open: false, fields: [
+      { key: 'dlShow',         label: 'Show download button (data as Excel .xlsx)', type: 'boolean', default: true },
+      { key: 'dlName',         label: 'File name (empty = title or grid name; the date is added)', type: 'text', default: '' },
+    ]},
     { name: 'Hover summary', open: false, fields: [
       { key: 'tipShow',        label: 'Show a summary when the mouse is over a number', type: 'boolean', default: true },
       { key: 'tipMax',         label: 'Breakdown: most rows listed',       type: 'number',  default: 12, min: 3, max: 50 },
@@ -5973,7 +5977,9 @@ var CONFIG = {
   totalBg:       ${J(c.totalBg)},
   totalColor:    ${J(c.totalColor)},
   rowLineColor:  ${J(c.rowLineColor)},
-  tipShow:       ${c.tipShow},          // summary of the row when the mouse is over a number
+  dlShow:        ${c.dlShow},           // download button: the grid's data as Excel
+  dlName:        ${J(c.dlName)},        // file name, '' = title or grid name (+ date)
+  tipShow:       ${c.tipShow},         // summary of the row when the mouse is over a number
   tipMax:        ${c.tipMax},           // breakdown: most rows listed
   tipBg:         ${J(c.tipBg)},
   tipColor:      ${J(c.tipColor)},
@@ -6460,6 +6466,81 @@ function renderChips(g) {
   else if (window.mstrmojo) DBG.sel = DBG.selFind.concat(['selector NOT found']);
   if (window.mstrmojo && !sel) return 'Attribute/Metric selector not found' + (CONFIG.selectorName ? ': "' + CONFIG.selectorName + '"' : ' \\u2014 set its title in the configuration');
   return '';
+}
+
+/* ── Download: the grid's data as an Excel file (.xlsx made here, no library) ──
+   Rows as in the grid (Total rows included), group values repeated on every row so Excel can filter. */
+function crc32(b) {
+  var t = crc32.t; if (!t) { t = crc32.t = []; for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } }
+  var x = 0xFFFFFFFF; for (var i = 0; i < b.length; i++) x = t[(x ^ b[i]) & 255] ^ (x >>> 8);
+  return (x ^ 0xFFFFFFFF) >>> 0;
+}
+function zipStore(files) {   // [{ name, text }] → Uint8Array (zip, no compression)
+  var enc = new TextEncoder(), parts = [], central = [], off = 0;
+  function u16(n) { return [n & 255, (n >>> 8) & 255]; }
+  function u32(n) { return [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255]; }
+  files.forEach(function(f) {
+    var nm = enc.encode(f.name), data = enc.encode(f.text), crc = crc32(data);
+    var common = [].concat(u16(20), u16(0x0800), u16(0), u16(0), u16(0x21), u32(crc), u32(data.length), u32(data.length), u16(nm.length));
+    var local = new Uint8Array([].concat(u32(0x04034B50), common, u16(0)));
+    parts.push(local, nm, data);
+    central.push(new Uint8Array([].concat(u32(0x02014B50), u16(20), common, u16(0), u16(0), u16(0), u16(0), u32(0), u32(off))), nm);
+    off += local.length + nm.length + data.length;
+  });
+  var csize = central.reduce(function(a, p) { return a + p.length; }, 0);
+  var end = new Uint8Array([].concat(u32(0x06054B50), u16(0), u16(0), u16(files.length), u16(files.length), u32(csize), u32(off), u16(0)));
+  var all = parts.concat(central, [end]), len = all.reduce(function(a, p) { return a + p.length; }, 0), out = new Uint8Array(len), pos = 0;
+  all.forEach(function(p) { out.set(p, pos); pos += p.length; });
+  return out;
+}
+function xlsxOf(M) {
+  var m = M.m, A = M.A, H = M.H, W = M.W, rows = [], widths = [];
+  function xe(s) { return String(s).replace(/[&<>"]/g, function(ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]; }); }
+  function colRef(c) { var s = ''; c++; while (c) { var d = (c - 1) % 26; s = String.fromCharCode(65 + d) + s; c = (c - d - 1) / 26; } return s; }
+  for (var r = 0; r < m.length; r++) {
+    var head = r < H, tot = !head && M.lvl[r] < A, cells = '';
+    for (var c = 0; c < W; c++) {
+      var o = m[r][c], t = o.t;
+      if (head ? (o.r !== r || o.c !== c) && o.r >= 0 : c > 0 && m[r][c - 1] === o && c >= M.lvl[r]) t = '';   // spanned header cell / rest of a Total cell
+      if (t === '') continue;
+      widths[c] = Math.max(widths[c] || 8, Math.min(50, t.length + 2));
+      var ref = colRef(c) + (r + 1), st = head || tot ? ' s="1"' : '', n = c >= A && !head ? parseNum(t) : NaN;
+      cells += isNaN(n) ? '<c r="' + ref + '" t="inlineStr"' + st + '><is><t>' + xe(t) + '</t></is></c>' : '<c r="' + ref + '"' + st + '><v>' + n + '</v></c>';
+    }
+    rows.push('<row r="' + (r + 1) + '">' + cells + '</row>');
+  }
+  var cols = ''; for (c = 0; c < W; c++) cols += '<col min="' + (c + 1) + '" max="' + (c + 1) + '" width="' + (widths[c] || 8) + '" customWidth="1"/>';
+  var X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  var NS = 'http://schemas.openxmlformats.org/', REL = NS + 'officeDocument/2006/relationships';
+  return zipStore([
+    { name: '[Content_Types].xml', text: X + '<Types xmlns="' + NS + 'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
+      '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+      '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>' },
+    { name: '_rels/.rels', text: X + '<Relationships xmlns="' + NS + 'package/2006/relationships"><Relationship Id="rId1" Type="' + REL + '/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
+    { name: 'xl/workbook.xml', text: X + '<workbook xmlns="' + NS + 'spreadsheetml/2006/main" xmlns:r="' + REL + '"><sheets><sheet name="Data" sheetId="1" r:id="rId1"/></sheets></workbook>' },
+    { name: 'xl/_rels/workbook.xml.rels', text: X + '<Relationships xmlns="' + NS + 'package/2006/relationships"><Relationship Id="rId1" Type="' + REL + '/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="' + REL + '/styles" Target="styles.xml"/></Relationships>' },
+    { name: 'xl/styles.xml', text: X + '<styleSheet xmlns="' + NS + 'spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>' +
+      '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+      '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>' },
+    { name: 'xl/worksheets/sheet1.xml', text: X + '<worksheet xmlns="' + NS + 'spreadsheetml/2006/main">' +
+      (H ? '<sheetViews><sheetView workbookViewId="0"><pane ySplit="' + H + '" topLeftCell="A' + (H + 1) + '" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' : '') +
+      '<cols>' + cols + '</cols><sheetData>' + rows.join('') + '</sheetData>' + (H ? '<autoFilter ref="A' + H + ':' + colRef(W - 1) + m.length + '"/>' : '') + '</worksheet>' }
+  ]);
+}
+function download() {
+  var M = tblEl && tblEl.model; if (!M) return;
+  var d = new Date(), p = function(n) { return (n < 10 ? '0' : '') + n; };
+  var name = (CONFIG.dlName || CONFIG.title || CONFIG.gridName || 'data').replace(/[<>:"/|?*]/g, '_') + ' ' + d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + '.xlsx';
+  var blob = new Blob([xlsxOf(M)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  if (window.navigator.msSaveOrOpenBlob) { window.navigator.msSaveOrOpenBlob(blob, name); return; }
+  var a = document.createElement('a'), url = URL.createObjectURL(blob);
+  a.href = url; a.download = name; a.style.display = 'none'; document.body.appendChild(a); a.click();
+  setTimeout(function() { URL.revokeObjectURL(url); a.parentNode.removeChild(a); }, 1000);
+}
+if (CONFIG.dlShow) {
+  var dlBtn = div('gt-exp', head, 'span'); dlBtn.title = 'Download data (Excel)';
+  dlBtn.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><polyline points="7 10 12 15 17 10"/><path d="M4 17v3h16v-3"/></svg>';
+  dlBtn.addEventListener('click', function(e) { e.stopPropagation(); download(); });
 }
 
 /* ── Expand: move the card into a centered overlay ── */
