@@ -5850,7 +5850,7 @@ if (window.mstrmojo) mstrGridWatch(load, 'ssc-card-' + uid);
       { key: 'pctShow',        label: 'Show percent after the value',      type: 'boolean', default: true },
       { key: 'pctDecimals',    label: 'Percent decimal places',            type: 'number',  default: 1, min: 0, max: 3 },
       { key: 'pctColor',       label: 'Percent color',                     type: 'color',   default: '#8F8F8F' },
-      { key: 'ratioColumns',   label: 'Percent of another column in the same row ("Column = base column (options)", ";"-separated). Only on Total rows unless "all rows"; "line" = thin line under the value instead of the bar; "popup" = only in the hover summary', type: 'text', default: 'With Options = Tariffs (line); Day 0 = With Options (popup); Days 1-4 = With Options (popup); Days 5+ = With Options (popup)' },
+      { key: 'ratioColumns',   label: 'Percent of another column in the same row ("Column = base column (options)", ";"-separated). Only on Total rows unless "all rows" (a grid without Total rows shows it on every row); "line" = thin line under the value instead of the bar; "popup" = only in the hover summary', type: 'text', default: 'With Options = Tariffs (line); Day 0 = With Options (popup); Days 1-4 = With Options (popup); Days 5+ = With Options (popup)' },
       { key: 'lineOpacity',    label: 'Thin line opacity (%)',             type: 'number',  default: 70, min: 5, max: 100 },
       { key: 'barShow',        label: 'Show bar behind the value (like Excel data bars)', type: 'boolean', default: true },
       { key: 'barColor',       label: 'Bar color',                         type: 'color',   default: '#E20074' },
@@ -6231,6 +6231,8 @@ function render(g) {
     if (lvl[r] === 0) continue;   // grand total: no percent
     for (var t = lvl[r] - 1; t >= 0; t--) { var p = key[path(r, t)]; if (p !== undefined && p !== r) { parent[r] = p; break; } }
   }
+  /* no Total rows at all (e.g. the lowest attribute hidden, subtotals off) → every row is an aggregate → ratios on every row */
+  var noTot = true; for (r = H; r < N; r++) if (lvl[r] < A) { noTot = false; break; }
   var metric = [];
   for (c = A; c < W; c++) { var mn = H ? m[H - 1][c].t : ''; metric[c] = PCT_ALL || !!PCT[norm(mn)]; }
   /* "With Options = Tariffs": the base column has that header and the same headers above it (pivot: same week) */
@@ -6285,7 +6287,7 @@ function render(g) {
       vtd.style.borderBottom = rl;
       if (tot) { vtd.style.background = CONFIG.totalBg; vtd.style.color = CONFIG.totalColor; }
       var vc = div('gt-vc', vtd); vc.style.height = rh + 'px';
-      var useRatio = tab[c] && (tot || rdef[c].all), asLine = tab[c] && rdef[c].line;
+      var useRatio = tab[c] && (tot || rdef[c].all || noTot), asLine = tab[c] && rdef[c].line;
       if ((metric[c] || tab[c]) && CONFIG.barShow) vc.style.minWidth = '8.5em';   // room for a readable bar
       var pctTxt = '', share = -1, v = parseNum(txt), b = NaN;
       if (useRatio) b = parseNum(m[r][ratio[c]].t);
