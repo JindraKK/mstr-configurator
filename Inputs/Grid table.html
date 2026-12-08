@@ -71,6 +71,7 @@ var CONFIG = {
   gridName:      "Visualization 1",      // grid title (aria-label)
   gridHide:      true,         // hide the source grid (it stays on the page)
   totalLabel:    "Total",    // text of Total rows, ";"-separated
+  totalOnce:     "",    // attributes, ";"-separated: of their Total rows only the highest level is shown
   headerRows:    0,       // 0 = detect
   attrCols:      0,         // 0 = detect
   title:         "",
@@ -472,6 +473,17 @@ function render(g) {
     m[r][c] = { t: m[r - 1][c].t, r: -1, c: c, rs: 1, cs: 1 }; carried++;
   }
   if (DBG.grid.length) DBG.grid = DBG.grid.filter(function(x) { return x.indexOf('empty group cells') !== 0; }).concat(['empty group cells filled from the row above: ' + carried]);
+  /* "Total only once": Totals of nested attributes (e.g. Streaming Partner > Product Option) → only the highest level stays */
+  var once = {}, onceMin = A, dropped = 0;
+  list(CONFIG.totalOnce || '').forEach(function(t) { once[norm(t)] = 1; });
+  function totCol(i) { for (var q = 0; q < A; q++) if (TOTALS[norm(m[i][q].t)]) return q; return A; }
+  function onceCol(q) { return q < A && H && once[norm(m[H - 1][q].t)]; }
+  for (r = H; r < N; r++) { var tq = totCol(r); if (onceCol(tq)) onceMin = Math.min(onceMin, tq); }
+  if (onceMin < A) {
+    m = m.filter(function(row, i) { var tq = i < H ? A : totCol(i); if (onceCol(tq) && tq > onceMin) { dropped++; return false; } return true; });
+    N = m.length;
+  }
+  if (DBG.grid.length) DBG.grid = DBG.grid.filter(function(x) { return x.indexOf('Total rows dropped') !== 0; }).concat(['Total rows dropped ("Total only once"): ' + dropped]);
   function path(i, t) { var s = []; for (var q = 0; q < t; q++) s.push(m[i][q].t); return s.join('\u0001') + '#' + t; }
   for (r = H; r < N; r++) {
     var L = A;
