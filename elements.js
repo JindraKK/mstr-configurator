@@ -5866,7 +5866,8 @@ if (window.mstrmojo) mstrGridWatch(load, 'ssc-card-' + uid);
       { key: 'fontSize',       label: 'Font size (px)',                    type: 'number',  default: 12, min: 8, max: 20 },
       { key: 'rowHeight',      label: 'Row height (px)',                   type: 'number',  default: 34, min: 18, max: 60 },
       { key: 'stickyGroups',   label: 'Group values stay visible while scrolling', type: 'boolean', default: true },
-      { key: 'textColor',      label: 'Text color',                        type: 'color',   default: '#E6E6E6' },
+      { key: 'freezeCols',     label: 'Label columns stay visible while scrolling right', type: 'boolean', default: true },
+      { key: 'textColor',     label: 'Text color',                        type: 'color',   default: '#E6E6E6' },
       { key: 'totalBg',        label: 'Total row background',              type: 'color',   default: '#3A3E42' },
       { key: 'totalColor',     label: 'Total row text color',              type: 'color',   default: '#FFFFFF' },
       { key: 'rowLineColor',   label: 'Row line color',                    type: 'color',   default: '#3A3A3A' },
@@ -5931,6 +5932,9 @@ if (window.mstrmojo) mstrGridWatch(load, 'ssc-card-' + uid);
 .gt-tbl-INSTANCE td { padding:0 14px; white-space:nowrap; vertical-align:middle; }
 .gt-tbl-INSTANCE td.gt-grp-INSTANCE { vertical-align:top; }
 .gt-stick-INSTANCE { position:sticky; }
+.gt-tbl-INSTANCE td.gt-fz-INSTANCE { position:sticky; z-index:1; }
+.gt-tbl-INSTANCE th.gt-fz-INSTANCE { z-index:3; }
+.gt-tbl-INSTANCE .gt-fzl-INSTANCE { box-shadow:6px 0 6px -4px rgba(0,0,0,0.55); }
 .gt-tbl-INSTANCE td.gt-v-INSTANCE { text-align:right; }
 .gt-tbl-INSTANCE tr:hover > td:not(.gt-grp-INSTANCE) { background-image:linear-gradient(rgba(255,255,255,0.05), rgba(255,255,255,0.05)); }
 .gt-tot-INSTANCE { font-weight:bold; }
@@ -5999,6 +6003,7 @@ var CONFIG = {
   fontSize:      ${c.fontSize},
   rowHeight:     ${c.rowHeight},
   stickyGroups:  ${c.stickyGroups},
+  freezeCols:    ${c.freezeCols},       // label columns (attributes on the left) stay visible while scrolling right
   textColor:     ${J(c.textColor)},
   totalBg:       ${J(c.totalBg)},
   totalColor:    ${J(c.totalColor)},
@@ -6181,6 +6186,14 @@ function render(g) {
   var m = g.m, W = g.W, A = g.A, H = g.H, N = m.length, r, c;
   var tbl = document.createElement('table'); tbl.className = 'gt-tbl-' + uid;
   var line = '2px solid ' + CONFIG.lineColor, rl = '1px solid ' + CONFIG.rowLineColor, rh = CONFIG.rowHeight;
+  /* frozen label columns: cells of the attribute columns stick to the left edge (left offsets set in layout());
+     they need a solid background so the numbers scrolling under them do not show through */
+  var frozen = [], fzBg = CONFIG.bgColor === 'transparent' ? CONFIG.headerBg : CONFIG.bgColor;
+  function fz(cell, c0, cs) {
+    if (!CONFIG.freezeCols || c0 + cs > A) return;
+    cell.classList.add('gt-fz-' + uid); if (c0 + cs === A) cell.classList.add('gt-fzl-' + uid);
+    cell.gtC0 = c0; cell.gtCs = cs; frozen.push(cell);
+  }
   /* header: MSTR cells as they are (with their spans), clipped to the header rows */
   var thead = tbl.createTHead();
   for (r = 0; r < H; r++) {
@@ -6191,7 +6204,7 @@ function render(g) {
       var th = document.createElement('th'); htr.appendChild(th);
       th.textContent = o.t; th.style.background = CONFIG.headerBg; th.style.color = CONFIG.headerColor;
       var rs = Math.min(o.rs, H - r); if (rs > 1) { th.rowSpan = rs; th.style.verticalAlign = 'top'; } if (o.cs > 1) th.colSpan = o.cs;
-      if (c >= A) th.className = 'gt-r-' + uid;
+      if (c >= A) th.className = 'gt-r-' + uid; else fz(th, c, o.cs);
       if (CONFIG.headerLine === 'all' || (CONFIG.headerLine === 'last' && r + rs === H)) th.style.borderBottom = line;
     }
   }
@@ -6255,11 +6268,13 @@ function render(g) {
         if (!span[r][c]) continue;
         var gtd = tr.insertCell(); gtd.className = 'gt-grp-' + uid; gtd.style.borderBottom = rl;
         if (span[r][c] > 1) gtd.rowSpan = span[r][c];
+        if (CONFIG.freezeCols) { gtd.style.background = fzBg; fz(gtd, c, 1); }
         var sd = div(CONFIG.stickyGroups ? 'gt-stick' : '', gtd); sd.style.lineHeight = rh + 'px'; sd.textContent = m[r][c].t;
         if (CONFIG.stickyGroups) stickies.push(sd);
       } else {   // the Total cell covers the rest of the attribute columns
         var ttd = tr.insertCell(); ttd.textContent = m[r][c].t; ttd.colSpan = A - c; ttd.className = 'gt-tot-' + uid;
         ttd.style.cssText = 'height:' + rh + 'px;border-bottom:' + rl + ';background:' + CONFIG.totalBg + ';color:' + CONFIG.totalColor;
+        fz(ttd, c, A - c);
         break;
       }
     }
@@ -6284,7 +6299,7 @@ function render(g) {
     }
   }
   if (tblEl && tblEl.parentNode) tblEl.parentNode.removeChild(tblEl);
-  tblEl = tbl; tblEl.stickies = stickies;
+  tblEl = tbl; tblEl.stickies = stickies; tblEl.frozen = frozen;
   tblEl.model = { m: m, A: A, H: H, W: W, lvl: lvl, parent: parent, metric: metric, ratio: ratio };
   scroll.appendChild(tbl);
   layout();
@@ -6373,6 +6388,17 @@ function layout() {
     hh = thead.offsetHeight;
   }
   tblEl.stickies.forEach(function(s) { s.style.top = hh + 'px'; });
+  /* frozen label columns: left offset of column c = widths of the columns before it (from single-column cells;
+     widths, not positions, because a stuck cell is already shifted) */
+  var fr = tblEl.frozen || [], wd = [], left = [0], c;
+  fr.forEach(function(e) { if (e.gtCs === 1) wd[e.gtC0] = Math.max(wd[e.gtC0] || 0, e.getBoundingClientRect().width); });
+  for (c = 0; c < tblEl.model.A; c++) left[c + 1] = left[c] + (wd[c] || 0);
+  /* labels wider than 60 % of the card would hide the numbers for good → not frozen (e.g. small card, many levels) */
+  var off = left[tblEl.model.A] > scroll.clientWidth * 0.6;
+  fr.forEach(function(e) {   // header cells stay sticky to the top either way
+    e.style.left = off ? 'auto' : left[e.gtC0] + 'px'; e.style.boxShadow = off ? 'none' : '';
+    if (e.tagName === 'TD') e.style.position = off ? 'static' : '';
+  });
 }
 
 /* ── Attribute chips → the page's Attribute/Metric selector ── */
