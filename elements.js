@@ -932,22 +932,26 @@ ${GRID_JS.replace(/^/gm, '      ')}
   id: 'title-glow-dot',
   name: 'Title with Glow Dot',
   hasPreview: true,
-  description: 'Coloured dot with a label and hover tooltip. The dot lights up with a glow effect on mouse-over.',
+  description: 'Label with an optional coloured dot, an optional ⓘ icon in the top-right corner and a hover tooltip (e.g. to explain a text or selector). The dot lights up with a glow effect on mouse-over.',
   groups: [
     { name: 'Basic', open: true, fields: [
       { key: 'text',      label: 'Label text',      type: 'text',    default: 'LINEAR TV' },
+      { key: 'dotShow',   label: 'Show dot',        type: 'boolean', default: true },
       { key: 'dotColor',  label: 'Dot color',       type: 'color',   default: '#24DBC9' },
       { key: 'textColor', label: 'Text color',      type: 'color',   default: '#DEDEDE' },
       { key: 'fontSize',  label: 'Font size',       type: 'text',    default: '14px' },
       { key: 'font',      label: 'Font family',     type: 'text',    default: 'Tahoma, Arial, sans-serif' },
       { key: 'align',     label: 'Alignment',       type: 'select',  default: 'right', options: [{v:'left',l:'Left'},{v:'right',l:'Right'}] },
       { key: 'tooltip',   label: 'Show tooltip',    type: 'boolean', default: true },
+      { key: 'infoShow',  label: 'Show ⓘ icon (top right of the label)', type: 'boolean', default: false },
+      { key: 'infoColor', label: 'ⓘ icon color',    type: 'color',   default: '#919FB4' },
     ]},
     { name: 'Tooltip', open: false, fields: [
       { key: 'tooltipHtml',      label: 'Tooltip body (HTML)', type: 'textarea', default: 'Linear TV users create <strong style="color:#24DBC9;">{VALUE}</strong> of all Total Platform users.' },
       { key: 'tooltipFont',      label: 'Tooltip font',        type: 'text',     default: 'Tahoma, Arial, sans-serif' },
       { key: 'tooltipFontSize',  label: 'Tooltip font size',   type: 'text',     default: '12px' },
       { key: 'tooltipTextColor', label: 'Tooltip text color',  type: 'color',    default: '#b0bec5' },
+      { key: 'tooltipWidth',     label: 'Tooltip max width',   type: 'text',     default: '280px' },
     ]},
   ],
   mstrVars: [
@@ -962,6 +966,7 @@ ${GRID_JS.replace(/^/gm, '      ')}
   .wrap-INSTANCE { position:relative; display:inline-flex; align-items:center; gap:10px; cursor:default; user-select:none; padding:8px 0 0 10px; }
   .dot-INSTANCE  { flex-shrink:0; border-radius:50%; transition:filter 0.2s ease,box-shadow 0.2s ease; }
   .wrap-INSTANCE:hover .dot-INSTANCE { filter:brightness(1.45); box-shadow:0 0 6px 2px var(--dot-color-INSTANCE); }
+  .wrap-INSTANCE:hover .info-INSTANCE { filter:brightness(1.5); }
   .label-INSTANCE { white-space:nowrap; }
 </style>
 </head>
@@ -982,12 +987,16 @@ ${GRID_JS.replace(/^/gm, '      ')}
     dotColor:  ${JSON.stringify(c.dotColor)},
     align:     ${JSON.stringify(c.align)},
     tooltip:   ${c.tooltip},
+    dotShow:   ${c.dotShow},
+    infoShow:  ${c.infoShow},
+    infoColor: ${JSON.stringify(c.infoColor)},
   };
   var TOOLTIP = {
     html:      ${JSON.stringify(c.tooltipHtml)},  /* {VALUE} is replaced by the metric value */
     font:      ${JSON.stringify(c.tooltipFont)},
     fontSize:  ${JSON.stringify(c.tooltipFontSize)},
     textColor: ${JSON.stringify(c.tooltipTextColor)},
+    width:     ${JSON.stringify(c.tooltipWidth)},
   };
   /* ═══════════════════════════════════════════════════════════════ */
   var uid = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
@@ -1000,11 +1009,19 @@ ${GRID_JS.replace(/^/gm, '      ')}
   var wrap = document.createElement('div'); wrap.className = 'wrap-' + uid; wrap.style.setProperty('--dot-color-' + uid, CONFIG.dotColor);
   var dot = document.createElement('span'); dot.className = 'dot-' + uid; dot.style.cssText = 'width:' + dotSize + ';height:' + dotSize + ';background-color:' + CONFIG.dotColor + ';';
   var label = document.createElement('span'); label.className = 'label-' + uid; label.textContent = CONFIG.text; label.style.cssText = 'font-family:' + CONFIG.font + ';font-size:' + CONFIG.fontSize + ';color:' + CONFIG.textColor + ';line-height:1;';
-  wrap.appendChild(dot); wrap.appendChild(label); rootEl.appendChild(wrap);
+  if (CONFIG.dotShow) wrap.appendChild(dot);
+  wrap.appendChild(label);
+  if (CONFIG.infoShow) {
+    var info = document.createElement('span'); info.className = 'info-' + uid; var isz = Math.max(9, fs * 0.75).toFixed(1) + unit;
+    info.style.cssText = 'display:inline-flex;align-self:flex-start;margin:-3px 0 0 -4px;width:' + isz + ';height:' + isz + ';color:' + CONFIG.infoColor + ';';
+    info.innerHTML = '<svg viewBox="0 0 22 22" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg"><circle cx="11" cy="11" r="9.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="11" cy="7.2" r="1.5" fill="currentColor"/><rect x="9.8" y="10" width="2.4" height="6" rx="1.1" fill="currentColor"/></svg>';
+    wrap.appendChild(info);
+  }
+  rootEl.appendChild(wrap);
   if (CONFIG.tooltip) {
     var tipHtml = TOOLTIP.html.replace('{VALUE}', metricValue);
     var tip = document.createElement('div');
-    tip.style.cssText = 'position:fixed;background:#1a2535;border:1px solid #2e3f55;box-shadow:0 4px 16px rgba(0,0,0,0.45);border-radius:6px;padding:10px 13px;min-width:200px;max-width:280px;white-space:normal;line-height:1.5;pointer-events:none;opacity:0;transition:opacity 0.15s ease;z-index:9999;font-family:' + TOOLTIP.font + ';font-size:' + TOOLTIP.fontSize + ';color:' + TOOLTIP.textColor + ';';
+    tip.style.cssText = 'position:fixed;background:#1a2535;border:1px solid #2e3f55;box-shadow:0 4px 16px rgba(0,0,0,0.45);border-radius:6px;padding:10px 13px;min-width:200px;max-width:' + TOOLTIP.width + ';white-space:normal;line-height:1.5;pointer-events:none;opacity:0;transition:opacity 0.15s ease;z-index:9999;font-family:' + TOOLTIP.font + ';font-size:' + TOOLTIP.fontSize + ';color:' + TOOLTIP.textColor + ';';
     tip.innerHTML = tipHtml; document.body.appendChild(tip);
     wrap.addEventListener('mousemove', function (e) {
       var tw = tip.offsetWidth, th = tip.offsetHeight, ox = 14, oy = 14;
