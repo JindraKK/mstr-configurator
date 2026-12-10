@@ -78,13 +78,23 @@ function wordSet(s) {
 function detectElement(html) {
   var marker = readMarker(html);
   if (marker && getElementById(marker.element)) return { el: getElementById(marker.element), marker: marker, score: 1 };
-  var loaded = wordSet(html), best = null;
+  /* Score = how much of the loaded code the template explains (recall), words weighted by rarity across
+     elements. Code from an older version lacks newer words, so a plain F1 favoured smaller templates
+     (an old Trend Line Chart was detected as Merged Trend Chart). */
+  var loaded = wordSet(html), best = null, tpls = [], df = Object.create(null);
   ELEMENTS.forEach(function(el) {
-    var code = safeGen(el, defaultsOf(el), defaultVars(el));
-    if (!code) return;
-    var tpl = wordSet(code), common = 0, nTpl = 0, nLoaded = Object.keys(loaded).length;
-    for (var w in tpl) { nTpl++; if (loaded[w]) common++; }
-    var score = common ? 2 * common / (nTpl + nLoaded) : 0;   // F1 of shared words
+    var code = safeGen(el, defaultsOf(el), defaultVars(el)), t = code ? wordSet(code) : null;
+    tpls.push(t);
+    if (t) for (var w in t) df[w] = (df[w] || 0) + 1;
+  });
+  var total = 0;
+  for (var lw in loaded) if (df[lw]) total += 1 / df[lw];   // words no template has (user text) say nothing
+  ELEMENTS.forEach(function(el, i) {
+    var tpl = tpls[i];
+    if (!tpl || !total) return;
+    var hit = 0;
+    for (var w in tpl) if (loaded[w]) hit += 1 / df[w];
+    var score = hit / total;
     if (!best || score > best.score) best = { el: el, marker: marker, score: score };
   });
   return best && best.score > 0.3 ? best : null;
