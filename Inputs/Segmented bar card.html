@@ -140,7 +140,9 @@ function mstrGridTable(box) {
 /* MSTR adds the rows of a long grid only while it is being scrolled (even with incremental fetch off). This scrolls the
    grid to the end once and back; the added rows reach the containers through mstrGridWatch. Runs again after the grid
    is re-rendered (selector / filter change). The state is kept on the grid, so several containers share one run. */
+var mstrGridUsed = [];   // grids this container reads
 function mstrGridLoad(box) {
+  if (mstrGridUsed.indexOf(box) < 0) mstrGridUsed.push(box);
   var st = box.mstrLoadState || (box.mstrLoadState = { busy: false, row: null, rows: 0, runs: [] });
   function scroller() {
     var t = mstrGridTable(box), e = t && t.parentNode;
@@ -256,8 +258,34 @@ function mstrGridCol(cols, name) {
   for (var k = 0; k < cols.length; k++) if (cols[k].toLowerCase() === n) return k;
   return -1;
 }
+/* small "Loading data" badge in the card (class ownClass) while a grid it reads is being scrolled for its remaining rows */
+function mstrGridBadge(ownClass) {
+  var badge = null, text = null, gone = 0;
+  var timer = setInterval(function() {
+    var card = document.querySelector('.' + ownClass);
+    if (!card) { if (++gone > 100) clearInterval(timer); return; }
+    gone = 0;
+    var busy = mstrGridUsed.some(function(b) { return document.body.contains(b) && b.mstrLoadState && b.mstrLoadState.busy; });
+    if (!busy) { if (badge && badge.parentNode) badge.parentNode.removeChild(badge); return; }
+    if (!badge) {
+      badge = document.createElement('div'); badge.title = 'Loading data\u2026';
+      badge.style.cssText = 'position:absolute;right:8px;bottom:6px;z-index:50;display:flex;align-items:center;gap:6px;padding:3px 7px;border-radius:10px;background:rgba(20,20,20,0.85);color:#B8C2D2;font:11px/1 Tahoma,Arial,sans-serif;letter-spacing:normal;text-transform:none;white-space:nowrap;pointer-events:none';
+      var spin = document.createElement('span');
+      spin.style.cssText = 'width:12px;height:12px;box-sizing:border-box;border:2px solid rgba(145,159,180,0.3);border-top-color:#E20074;border-radius:50%';
+      if (spin.animate) spin.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }], { duration: 800, iterations: Infinity });
+      text = document.createElement('span'); text.textContent = 'Loading data\u2026';
+      badge.appendChild(spin); badge.appendChild(text);
+    }
+    if (badge.parentNode !== card) {
+      if (getComputedStyle(card).position === 'static') card.style.position = 'relative';
+      card.appendChild(badge);
+    }
+    text.style.display = card.clientWidth < 220 ? 'none' : '';
+  }, 300);
+}
 /* calls fn (debounced) whenever a grid on the page re-renders — e.g. after a page selector change */
-function mstrGridWatch(fn, ownClass) {
+function mstrGridWatch(fn, ownClass, ownBadge) {
+  if (!ownBadge) mstrGridBadge(ownClass);   // ownBadge = the element shows its own loading state
   if (!window.MutationObserver) return;
   var timer = 0;
   new MutationObserver(function(muts) {
