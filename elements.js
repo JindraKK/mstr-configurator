@@ -6141,6 +6141,17 @@ function parse(tbl, gsi) {
   }
   for (r = 0; r < m.length; r++) W = Math.max(W, m[r].length);
   for (r = 0; r < m.length; r++) for (c = 0; c < W; c++) if (!m[r][c]) m[r][c] = { t: '', r: r, c: c, rs: 1, cs: 1 };
+  /* rows without any text of their own (placeholders in the MSTR table) would show as empty lines → left out */
+  var blank = [];
+  for (r = 1; r < m.length; r++) if (m[r].every(function(o) { return o.r !== r || o.t === ''; })) blank.push(r);
+  var note = [];
+  if (blank.length) {
+    var ranges = [], from = blank[0];
+    blank.forEach(function(x, q) { if (blank[q + 1] !== x + 1) { ranges.push(from === x ? String(x) : from + '-' + x); from = blank[q + 1]; } });
+    note.push('BLANK rows left out: ' + blank.length + ' of ' + m.length + ', table rows ' + ranges.join(', ').slice(0, 300));
+    [blank[0] - 1, blank[0], blank[blank.length - 1] + 1].forEach(function(x) { if (R[x]) note.push('  row ' + x + ': ' + R[x].outerHTML.slice(0, 500)); });
+    m = m.filter(function(row, q) { return blank.indexOf(q) < 0; });
+  }
   /* trailing number-like cells per row; the most common count = value columns */
   var tail = m.map(function(row) { var n = 0; while (n < W && numLike(row[W - 1 - n].t)) n++; return n; });
   var freq = {}, V = 0, best = 0;
@@ -6156,11 +6167,11 @@ function parse(tbl, gsi) {
   var Hh = H;
   if (Hm && Hm !== H && Hm < m.length && textRow(Hm - 1)) H = Hm;
   if (CONFIG.headerRows > 0) H = Math.min(m.length - 1, CONFIG.headerRows);
-  var info = ['table rows ' + m.length + ', columns ' + W + ', value-column counts by row ' + JSON.stringify(freq),
+  var info = note.concat(['table rows ' + m.length + ', columns ' + W + ', value-column counts by row ' + JSON.stringify(freq),
     'header rows ' + H + ' (from text ' + Hh + ', from grid model ' + (Hm || '-') + ', setting ' + (CONFIG.headerRows || '-') + ')',
-    'attribute columns ' + A + ' (setting ' + (CONFIG.attrCols || '-') + '), value columns ' + (W - A)];
+    'attribute columns ' + A + ' (setting ' + (CONFIG.attrCols || '-') + '), value columns ' + (W - A)]);
   for (r = 0; r < m.length && r < H + 4; r++) info.push((r < H ? 'H' : 'B') + r + ': ' + m[r].map(function(o) { return (o.r !== r || o.c < 0 ? '^' : '') + o.t + (o.rs > 1 ? ' {rs' + o.rs + '}' : '') + (o.cs > 1 ? ' {cs' + o.cs + '}' : ''); }).join(' | ').slice(0, 260));
-  return { m: m, W: W, A: A, H: H, info: info };
+  return { m: m, W: W, A: A, H: H, info: info, blank: blank.length };
 }
 
 /* returns { g: parsed grid | null, warn } */
@@ -6182,8 +6193,8 @@ function readGrid() {
   if (!tbl || tbl.rows.length < 2) return { g: null, warn: 'Grid "' + CONFIG.gridName + '" has no rows' };
   var gd = null; try { gd = mstrGridModel(box); } catch (e) {}
   var g = parse(tbl, gd && gd.gsi);
-  DBG.grid = ['grid box: ' + desc(box), 'tables in box: ' + box.querySelectorAll('table').length + ', data table: ' + desc(tbl) + ', model: ' + (gd ? 'yes, gsi keys ' + (gd.gsi ? Object.keys(gd.gsi).join(',') : '-') : 'no')].concat(g.info);
-  return { g: g, warn: g.A ? '' : 'Could not tell attribute columns from value columns \\u2014 set "Attribute columns" in the configuration' };
+  DBG.grid = ['grid box: ' + desc(box), 'tables in box: ' + box.querySelectorAll('table').length + ', data table: ' + desc(tbl) + ', model: ' + (gd ? 'yes, gsi keys ' + (gd.gsi ? Object.keys(gd.gsi).join(',') : '-') : 'no')].concat(Array.prototype.map.call(box.querySelectorAll('.mstrmojo-scrollNode'), function(s) { return 'scroll node: visible ' + s.clientHeight + ', content ' + s.scrollHeight + ', position ' + s.scrollTop; }), g.info);
+  return { g: g, warn: !g.A ? 'Could not tell attribute columns from value columns \\u2014 set "Attribute columns" in the configuration' : g.blank ? g.blank + ' empty rows of the source grid left out \\u2014 check that no data is missing' : '' };
 }
 
 /* ── Card ─────────────────────────────────────────────────────── */
