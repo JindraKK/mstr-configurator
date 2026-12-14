@@ -75,13 +75,16 @@ function mstrGridLoad(box) {
   function count() { var t = mstrGridTable(box); return t ? t.rows.length : 0; }
   function firstRow() { var t = mstrGridTable(box); return t && t.rows[1] || null; }
   function remember() { st.row = firstRow(); st.rows = count(); }
-  if (st.busy || (st.row && st.row === firstRow() && count() >= st.rows)) return;
+  /* the user clicked (filter, selector …) → a re-rendered grid is their doing, not a loop: the brake below starts over */
+  if (!st.clicks) { st.clicks = true; document.addEventListener('mouseup', function(e) { if (e.isTrusted) st.runs = []; }, true); }
+  if (st.busy || (st.row && st.row === firstRow() && count() === st.rows)) return;
+  if (st.row && st.row === firstRow() && count() > st.rows) st.runs = [];   // rows that came after the last run = progress, not a loop → go on
   var sc = scroller(), now = Date.now();
   if (!sc) return;                                          // everything fits, or the grid is not visible yet
   st.runs = st.runs.filter(function(t) { return now - t < 60000; });
   if (st.runs.length >= 6) return;                          // safety brake: the grid keeps re-rendering
   st.runs.push(now); st.busy = true;
-  var home = sc.scrollTop, before = count(), sig = '', since = now, nudged = now, touched = false;
+  var home = sc.scrollTop, before = count(), sig = '', since = now, nudged = now, bottom = 0, touched = false;
   /* the event is also sent by hand: browsers delay or skip it when the page is not being painted */
   function go(y) { sc.scrollTop = y; sc.dispatchEvent(new Event('scroll')); }
   function touch() { touched = true; }
@@ -102,8 +105,9 @@ function mstrGridLoad(box) {
     var max = sc.scrollHeight - sc.clientHeight, t = Date.now(), cur = sc.scrollHeight + '|' + count();
     if (cur !== sig) { sig = cur; since = t; }
     if (sc.scrollTop < max - 2) go(Math.min(max, sc.scrollTop + Math.max(40, sc.clientHeight * 0.9)));
-    else if (t - since > 2500) { finish(!st.stay); return; }   // at the end and nothing new came for 2.5 s
+    else if (bottom && t - Math.max(since, bottom) > 4000) { finish(!st.stay); return; }   // waited 4 s at the end and nothing new came
     else if (t - nudged > 700) { nudged = t; go(max - 20); go(max); }   // a request made too early may have been ignored → ask again
+    bottom = sc.scrollTop < max - 2 ? 0 : bottom || t;        // when the end was reached (the server may need seconds from then)
     if (touched || t - now > 120000) { finish(false); return; }
     setTimeout(step, 60);
   }
