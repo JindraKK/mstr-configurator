@@ -171,6 +171,15 @@
         }
         function count() { var t = mstrGridTable(box); return t ? t.rows.length : 0; }
         function firstRow() { var t = mstrGridTable(box); return t && t.rows[1] || null; }
+        /* a long grid comes in blocks: a block not fetched yet is one tall empty row, e.g. <td style="height:700px"> */
+        function gaps() {
+          var t = mstrGridTable(box), list = [];
+          for (var k = 0; t && k < t.rows.length; k++) {
+            var c = t.rows[k].cells;
+            if (c.length === 1 && c[0].style.height && !c[0].textContent.trim() && !c[0].getAttribute('r')) list.push(t.rows[k]);
+          }
+          return list;
+        }
         function remember() { st.row = firstRow(); st.rows = count(); }
         /* the user clicked (filter, selector …) → a re-rendered grid is their doing, not a loop: the brake below starts over */
         if (!st.clicks) { st.clicks = true; document.addEventListener('mouseup', function(e) { if (e.isTrusted) st.runs = []; }, true); }
@@ -181,7 +190,7 @@
         st.runs = st.runs.filter(function(t) { return now - t < 60000; });
         if (st.runs.length >= 6) return;                          // safety brake: the grid keeps re-rendering
         st.runs.push(now); st.busy = true;
-        var home = sc.scrollTop, before = count(), sig = '', since = now, nudged = now, bottom = 0, touched = false;
+        var home = sc.scrollTop, before = count(), sig = '', since = now, nudged = now, bottom = 0, touched = false, aim = null, aimAt = 0, best = 0, bestAt = now;
         /* the event is also sent by hand: browsers delay or skip it when the page is not being painted */
         function go(y) { sc.scrollTop = y; sc.dispatchEvent(new Event('scroll')); }
         function touch() { touched = true; }
@@ -201,11 +210,24 @@
           if (!document.body.contains(sc)) { sc = scroller(); if (!sc) { st.busy = false; return; } }
           var max = sc.scrollHeight - sc.clientHeight, t = Date.now(), cur = sc.scrollHeight + '|' + count();
           if (cur !== sig) { sig = cur; since = t; }
+          /* first every block that is still missing: MSTR fetches it only while the scroll position rests on it */
+          var miss = gaps(), gap = null;
+          for (var k = 0; k < miss.length && !gap; k++) if (miss[k].mstrSkip !== now) gap = miss[k];
+          if (miss.length < best || !best) { best = miss.length; bestAt = t; }
+          if (gap && t - bestAt < 30000) {                          // gives up when blocks stop arriving
+            var y = sc.scrollTop + gap.getBoundingClientRect().top - sc.getBoundingClientRect().top;
+            if (gap !== aim) { aim = gap; aimAt = nudged = t; go(y); }
+            else if (t - aimAt > 10000) gap.mstrSkip = now;         // this one does not come → the others first
+            else if (t - nudged > 2000) { nudged = t; go(y + 20); go(y); }
+            since = t; bottom = 0;
+            if (touched || t - now > 600000) { finish(false); return; }
+            setTimeout(step, 60); return;
+          }
           if (sc.scrollTop < max - 2) go(Math.min(max, sc.scrollTop + Math.max(40, sc.clientHeight * 0.9)));
           else if (bottom && t - Math.max(since, bottom) > 4000) { finish(!st.stay); return; }   // waited 4 s at the end and nothing new came
           else if (t - nudged > 700) { nudged = t; go(max - 20); go(max); }   // a request made too early may have been ignored → ask again
           bottom = sc.scrollTop < max - 2 ? 0 : bottom || t;        // when the end was reached (the server may need seconds from then)
-          if (touched || t - now > 120000) { finish(false); return; }
+          if (touched || t - now > 600000) { finish(false); return; }
           setTimeout(step, 60);
         }
         step();

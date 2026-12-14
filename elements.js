@@ -74,6 +74,15 @@ function mstrGridLoad(box) {
   }
   function count() { var t = mstrGridTable(box); return t ? t.rows.length : 0; }
   function firstRow() { var t = mstrGridTable(box); return t && t.rows[1] || null; }
+  /* a long grid comes in blocks: a block not fetched yet is one tall empty row, e.g. <td style="height:700px"> */
+  function gaps() {
+    var t = mstrGridTable(box), list = [];
+    for (var k = 0; t && k < t.rows.length; k++) {
+      var c = t.rows[k].cells;
+      if (c.length === 1 && c[0].style.height && !c[0].textContent.trim() && !c[0].getAttribute('r')) list.push(t.rows[k]);
+    }
+    return list;
+  }
   function remember() { st.row = firstRow(); st.rows = count(); }
   /* the user clicked (filter, selector …) → a re-rendered grid is their doing, not a loop: the brake below starts over */
   if (!st.clicks) { st.clicks = true; document.addEventListener('mouseup', function(e) { if (e.isTrusted) st.runs = []; }, true); }
@@ -84,7 +93,7 @@ function mstrGridLoad(box) {
   st.runs = st.runs.filter(function(t) { return now - t < 60000; });
   if (st.runs.length >= 6) return;                          // safety brake: the grid keeps re-rendering
   st.runs.push(now); st.busy = true;
-  var home = sc.scrollTop, before = count(), sig = '', since = now, nudged = now, bottom = 0, touched = false;
+  var home = sc.scrollTop, before = count(), sig = '', since = now, nudged = now, bottom = 0, touched = false, aim = null, aimAt = 0, best = 0, bestAt = now;
   /* the event is also sent by hand: browsers delay or skip it when the page is not being painted */
   function go(y) { sc.scrollTop = y; sc.dispatchEvent(new Event('scroll')); }
   function touch() { touched = true; }
@@ -104,11 +113,24 @@ function mstrGridLoad(box) {
     if (!document.body.contains(sc)) { sc = scroller(); if (!sc) { st.busy = false; return; } }
     var max = sc.scrollHeight - sc.clientHeight, t = Date.now(), cur = sc.scrollHeight + '|' + count();
     if (cur !== sig) { sig = cur; since = t; }
+    /* first every block that is still missing: MSTR fetches it only while the scroll position rests on it */
+    var miss = gaps(), gap = null;
+    for (var k = 0; k < miss.length && !gap; k++) if (miss[k].mstrSkip !== now) gap = miss[k];
+    if (miss.length < best || !best) { best = miss.length; bestAt = t; }
+    if (gap && t - bestAt < 30000) {                          // gives up when blocks stop arriving
+      var y = sc.scrollTop + gap.getBoundingClientRect().top - sc.getBoundingClientRect().top;
+      if (gap !== aim) { aim = gap; aimAt = nudged = t; go(y); }
+      else if (t - aimAt > 10000) gap.mstrSkip = now;         // this one does not come → the others first
+      else if (t - nudged > 2000) { nudged = t; go(y + 20); go(y); }
+      since = t; bottom = 0;
+      if (touched || t - now > 600000) { finish(false); return; }
+      setTimeout(step, 60); return;
+    }
     if (sc.scrollTop < max - 2) go(Math.min(max, sc.scrollTop + Math.max(40, sc.clientHeight * 0.9)));
     else if (bottom && t - Math.max(since, bottom) > 4000) { finish(!st.stay); return; }   // waited 4 s at the end and nothing new came
     else if (t - nudged > 700) { nudged = t; go(max - 20); go(max); }   // a request made too early may have been ignored → ask again
     bottom = sc.scrollTop < max - 2 ? 0 : bottom || t;        // when the end was reached (the server may need seconds from then)
-    if (touched || t - now > 120000) { finish(false); return; }
+    if (touched || t - now > 600000) { finish(false); return; }
     setTimeout(step, 60);
   }
   step();
@@ -5941,6 +5963,9 @@ if (window.mstrmojo) mstrGridWatch(load, 'ssc-card-' + uid);
 .gt-wait-INSTANCE { opacity:0.5; cursor:progress; }
 .gt-sp-INSTANCE { flex:1; }
 .gt-warn-INSTANCE { font-size:12px; line-height:1; color:#E5A04B; cursor:help; opacity:0.85; flex-shrink:0; }
+.gt-load-INSTANCE { display:inline-flex; align-items:center; gap:6px; flex-shrink:0; font-size:11px; color:#919FB4; white-space:nowrap; }
+.gt-spin-INSTANCE { width:12px; height:12px; box-sizing:border-box; border:2px solid rgba(145,159,180,0.3); border-top-color:#E20074; border-radius:50%; animation:gt-spin-INSTANCE 0.8s linear infinite; }
+@keyframes gt-spin-INSTANCE { to { transform:rotate(360deg); } }
 .gt-exp-INSTANCE { display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; width:20px; height:20px; border-radius:4px; color:#919FB4; cursor:pointer; transition:color 0.15s ease, background 0.15s ease; }
 .gt-exp-INSTANCE:hover { color:#FFFFFF; background:rgba(145,159,180,0.18); }
 .gt-scroll-INSTANCE { position:relative; flex:1; min-height:0; overflow:auto; scrollbar-width:thin; scrollbar-color:${c.scrollColor} transparent; }
@@ -6206,13 +6231,22 @@ ${c.helpId ? `card.setAttribute('data-help-id', ${J(c.helpId)});` : ''}
 var head = div('gt-head', card);
 if (CONFIG.title) { var ttl = div('gt-title', head); ttl.style.color = CONFIG.titleColor; ttl.textContent = CONFIG.title; }
 var chipsEl = div('gt-chips', head); chipsEl.style.fontSize = CONFIG.chipFontSize + 'px';
+var loadEl = div('gt-load', head, 'span'); loadEl.style.display = 'none';
+div('gt-spin', loadEl, 'span'); var loadTxt = div('', loadEl, 'span');
 var warnEl = div('gt-warn', head, 'span'); warnEl.textContent = '\\u26A0'; warnEl.style.display = 'none';
 var scroll = div('gt-scroll', card);
 scroll.style.fontSize = CONFIG.fontSize + 'px'; scroll.style.color = CONFIG.textColor;
 rootEl.appendChild(card);
-function setWarn(w) {
-  warnEl.style.display = w ? '' : 'none'; warnEl.title = w || '';
+var warnText = '';
+function setWarn(w) { warnText = w || ''; showState(); }
+/* spinner while the source grid is being scrolled for its remaining rows; warnings wait until that is over */
+function showState() {
+  var loading = !!(gridBox && gridBox.mstrLoadState && gridBox.mstrLoadState.busy), M = tblEl && tblEl.model;
+  loadEl.style.display = loading ? '' : 'none';
+  if (loading) loadTxt.textContent = 'Loading data\\u2026' + (M ? ' ' + (M.m.length - M.H) + ' rows' : '');
+  warnEl.style.display = warnText && !loading ? '' : 'none'; warnEl.title = warnText;
 }
+if (window.mstrmojo) var stateTimer = setInterval(function() { if (document.body.contains(card)) showState(); else clearInterval(stateTimer); }, 300);
 
 /* ── Table ────────────────────────────────────────────────────── */
 var tblEl = null;
@@ -6661,7 +6695,7 @@ if (CONFIG.expandShow) {
   backdrop.addEventListener('mousedown', function(e) { if (e.target === backdrop) setExpanded(false); });
   document.addEventListener('keydown', function(e) { if (expanded && (e.key === 'Escape' || e.keyCode === 27)) setExpanded(false); });
 }
-if (!CONFIG.title && !CONFIG.chipsShow) { var sp = div('gt-sp'); head.insertBefore(sp, warnEl); }
+if (!CONFIG.title && !CONFIG.chipsShow) { var sp = div('gt-sp'); head.insertBefore(sp, loadEl); }
 
 /* ── Diagnostics panel ── */
 var dbgTa = null;
