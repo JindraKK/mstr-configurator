@@ -196,7 +196,7 @@ function mstrGridLoad(box) {
   st.runs = st.runs.filter(function(t) { return now - t < 60000; });
   if (st.runs.length >= 6) return;                          // safety brake: the grid keeps re-rendering
   st.runs.push(now); st.busy = true;
-  var home = sc.scrollTop, before = count(), sig = '', since = now, nudged = now, bottom = 0, touched = false, aim = null, aimAt = 0, best = 0, bestAt = now;
+  var home = sc.scrollTop, before = count(), sig = '', since = now, nudged = now, bottom = 0, touched = false, aim = null, aimAt = 0, best = 0, bestAt = now, pass = 1;
   /* the event is also sent by hand: browsers delay or skip it when the page is not being painted */
   function go(y) { sc.scrollTop = y; sc.dispatchEvent(new Event('scroll')); }
   function touch() { touched = true; }
@@ -217,13 +217,14 @@ function mstrGridLoad(box) {
     var max = sc.scrollHeight - sc.clientHeight, t = Date.now(), cur = sc.scrollHeight + '|' + count();
     if (cur !== sig) { sig = cur; since = t; }
     /* first every block that is still missing: MSTR fetches it only while the scroll position rests on it */
-    var miss = gaps(), gap = null;
-    for (var k = 0; k < miss.length && !gap; k++) if (miss[k].mstrSkip !== now) gap = miss[k];
+    var miss = gaps(), gap = null, key = now + '.' + pass;
+    for (var k = 0; k < miss.length && !gap; k++) if (miss[k].mstrSkip !== key) gap = miss[k];
+    if (!gap && miss.length && pass < 3) { pass++; aim = null; bestAt = t; gap = miss[0]; key = now + '.' + pass; }   // once more for those that did not come
     if (miss.length < best || !best) { best = miss.length; bestAt = t; }
-    if (gap && t - bestAt < 30000) {                          // gives up when blocks stop arriving
-      var y = sc.scrollTop + gap.getBoundingClientRect().top - sc.getBoundingClientRect().top;
+    if (gap && t - bestAt < 60000) {                          // gives up when blocks stop arriving
+      var y = sc.scrollTop + gap.getBoundingClientRect().top - sc.getBoundingClientRect().top + (pass - 1) * 200;   // a retry rests elsewhere in the block
       if (gap !== aim) { aim = gap; aimAt = nudged = t; go(y); }
-      else if (t - aimAt > 10000) gap.mstrSkip = now;         // this one does not come → the others first
+      else if (t - aimAt > 10000) gap.mstrSkip = key;         // this one does not come → the others first
       else if (t - nudged > 2000) { nudged = t; go(y + 20); go(y); }
       since = t; bottom = 0;
       if (touched || t - now > 600000) { finish(false); return; }
@@ -431,7 +432,7 @@ function parse(tbl, gsi) {
   for (r = 0; r < m.length; r++) W = Math.max(W, m[r].length);
   for (r = 0; r < m.length; r++) for (c = 0; c < W; c++) if (!m[r][c]) m[r][c] = { t: '', r: r, c: c, rs: 1, cs: 1 };
   /* rows without any text of their own (placeholders in the MSTR table) would show as empty lines → left out */
-  var blank = [];
+  var blank = [], where = [];
   for (r = 1; r < m.length; r++) if (m[r].every(function(o) { return o.r !== r || o.t === ''; })) blank.push(r);
   var note = [];
   if (blank.length) {
@@ -439,6 +440,12 @@ function parse(tbl, gsi) {
     blank.forEach(function(x, q) { if (blank[q + 1] !== x + 1) { ranges.push(from === x ? String(x) : from + '-' + x); from = blank[q + 1]; } });
     note.push('BLANK rows left out: ' + blank.length + ' of ' + m.length + ', table rows ' + ranges.join(', ').slice(0, 300));
     [blank[0] - 1, blank[0], blank[blank.length - 1] + 1].forEach(function(x) { if (R[x]) note.push('  row ' + x + ': ' + R[x].outerHTML.slice(0, 500)); });
+    /* between which rows (first column) the gaps are, for the warning */
+    var label = function(q, step) { for (; q > 0 && q < m.length; q += step) if (blank.indexOf(q) < 0 && m[q][0].t) return m[q][0].t; return ''; };
+    ranges.forEach(function(x) {
+      var p = x.split('-'), a = +p[0], b = +(p[1] || p[0]), before = label(a - 1, -1), after = label(b + 1, 1);
+      where.push((before ? 'after ' + before : 'at the start') + (after ? ', before ' + after : ', to the end') + ' (' + (b - a + 1) + ' empty)');
+    });
     m = m.filter(function(row, q) { return blank.indexOf(q) < 0; });
   }
   /* trailing number-like cells per row; the most common count = value columns */
@@ -460,7 +467,7 @@ function parse(tbl, gsi) {
     'header rows ' + H + ' (from text ' + Hh + ', from grid model ' + (Hm || '-') + ', setting ' + (CONFIG.headerRows || '-') + ')',
     'attribute columns ' + A + ' (setting ' + (CONFIG.attrCols || '-') + '), value columns ' + (W - A)]);
   for (r = 0; r < m.length && r < H + 4; r++) info.push((r < H ? 'H' : 'B') + r + ': ' + m[r].map(function(o) { return (o.r !== r || o.c < 0 ? '^' : '') + o.t + (o.rs > 1 ? ' {rs' + o.rs + '}' : '') + (o.cs > 1 ? ' {cs' + o.cs + '}' : ''); }).join(' | ').slice(0, 260));
-  return { m: m, W: W, A: A, H: H, info: info, blank: blank.length };
+  return { m: m, W: W, A: A, H: H, info: info, blank: blank.length, where: where };
 }
 
 /* returns { g: parsed grid | null, warn } */
@@ -483,7 +490,7 @@ function readGrid() {
   var gd = null; try { gd = mstrGridModel(box); } catch (e) {}
   var g = parse(tbl, gd && gd.gsi);
   DBG.grid = ['grid box: ' + desc(box), 'tables in box: ' + box.querySelectorAll('table').length + ', data table: ' + desc(tbl) + ', model: ' + (gd ? 'yes, gsi keys ' + (gd.gsi ? Object.keys(gd.gsi).join(',') : '-') : 'no')].concat(Array.prototype.map.call(box.querySelectorAll('.mstrmojo-scrollNode'), function(s) { return 'scroll node: visible ' + s.clientHeight + ', content ' + s.scrollHeight + ', position ' + s.scrollTop; }), g.info);
-  return { g: g, warn: !g.A ? 'Could not tell attribute columns from value columns \u2014 set "Attribute columns" in the configuration' : g.blank ? g.blank + ' empty rows of the source grid left out \u2014 check that no data is missing' : '' };
+  return { g: g, warn: !g.A ? 'Could not tell attribute columns from value columns \u2014 set "Attribute columns" in the configuration' : g.blank ? g.blank + ' empty rows of the source grid left out \u2014 check that no data is missing' + g.where.slice(0, 12).map(function(x) { return String.fromCharCode(10) + '• ' + x; }).join('') : '' };
 }
 
 /* ── Card ─────────────────────────────────────────────────────── */

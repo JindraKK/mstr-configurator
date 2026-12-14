@@ -238,7 +238,7 @@ function mstrGridLoad(box) {
   st.runs = st.runs.filter(function(t) { return now - t < 60000; });
   if (st.runs.length >= 6) return;                          // safety brake: the grid keeps re-rendering
   st.runs.push(now); st.busy = true;
-  var home = sc.scrollTop, before = count(), sig = '', since = now, nudged = now, bottom = 0, touched = false, aim = null, aimAt = 0, best = 0, bestAt = now;
+  var home = sc.scrollTop, before = count(), sig = '', since = now, nudged = now, bottom = 0, touched = false, aim = null, aimAt = 0, best = 0, bestAt = now, pass = 1;
   /* the event is also sent by hand: browsers delay or skip it when the page is not being painted */
   function go(y) { sc.scrollTop = y; sc.dispatchEvent(new Event('scroll')); }
   function touch() { touched = true; }
@@ -259,13 +259,14 @@ function mstrGridLoad(box) {
     var max = sc.scrollHeight - sc.clientHeight, t = Date.now(), cur = sc.scrollHeight + '|' + count();
     if (cur !== sig) { sig = cur; since = t; }
     /* first every block that is still missing: MSTR fetches it only while the scroll position rests on it */
-    var miss = gaps(), gap = null;
-    for (var k = 0; k < miss.length && !gap; k++) if (miss[k].mstrSkip !== now) gap = miss[k];
+    var miss = gaps(), gap = null, key = now + '.' + pass;
+    for (var k = 0; k < miss.length && !gap; k++) if (miss[k].mstrSkip !== key) gap = miss[k];
+    if (!gap && miss.length && pass < 3) { pass++; aim = null; bestAt = t; gap = miss[0]; key = now + '.' + pass; }   // once more for those that did not come
     if (miss.length < best || !best) { best = miss.length; bestAt = t; }
-    if (gap && t - bestAt < 30000) {                          // gives up when blocks stop arriving
-      var y = sc.scrollTop + gap.getBoundingClientRect().top - sc.getBoundingClientRect().top;
+    if (gap && t - bestAt < 60000) {                          // gives up when blocks stop arriving
+      var y = sc.scrollTop + gap.getBoundingClientRect().top - sc.getBoundingClientRect().top + (pass - 1) * 200;   // a retry rests elsewhere in the block
       if (gap !== aim) { aim = gap; aimAt = nudged = t; go(y); }
-      else if (t - aimAt > 10000) gap.mstrSkip = now;         // this one does not come → the others first
+      else if (t - aimAt > 10000) gap.mstrSkip = key;         // this one does not come → the others first
       else if (t - nudged > 2000) { nudged = t; go(y + 20); go(y); }
       since = t; bottom = 0;
       if (touched || t - now > 600000) { finish(false); return; }
