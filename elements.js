@@ -7003,7 +7003,8 @@ if (window.mstrmojo) mstrGridWatch(load, 'gt-card-' + uid, true);
       { key: 'noneName',       label: 'Partner meaning "no option" (its own diagonal cell is a dot: nobody switches from nothing to nothing)', type: 'text', default: 'No option selected' },
     ]},
     { name: 'Colour scale', open: true, fields: [
-      { key: 'thresholds',     label: 'Thresholds, ";"-separated ascending (a cell gets the next color at each one)', type: 'text', default: '1; 5; 10; 25; 50; 100' },
+      { key: 'thresholds',     label: 'Thresholds: "auto" = percentiles of the numbers shown (a few huge cells do not flatten the rest), or ";"-separated ascending, e.g. 1; 5; 10; 25 (a cell gets the next color at each one)', type: 'text', default: 'auto' },
+      { key: 'autoSteps',      label: 'Auto: number of color steps',      type: 'number',  default: 6, min: 2, max: 12 },
       { key: 'lowColor',       label: 'Color of the lowest step',         type: 'color',   default: '#1F4F4B' },
       { key: 'highColor',      label: 'Color of the highest step',        type: 'color',   default: '#24DBC9' },
       { key: 'zeroBg',         label: 'Cell with no switches',            type: 'color',   default: '#243030' },
@@ -7092,7 +7093,8 @@ var CONFIG = {
   unkColor:           ${J(c.unkColor)},
   otherColors:        ${J(c.otherColors)},
   noneName:           ${J(c.noneName)},           // partner "No option selected"
-  thresholds:         ${J(c.thresholds)},         // ";"-separated, ascending
+  thresholds:         ${J(c.thresholds)},         // 'auto' (percentiles) or ";"-separated, ascending
+  autoSteps:          ${c.autoSteps},
   lowColor:           ${J(c.lowColor)},
   highColor:          ${J(c.highColor)},
   zeroBg:             ${J(c.zeroBg)},
@@ -7140,8 +7142,8 @@ function parseNum(s) {
 }
 function norm(s) { return String(s).trim().toLowerCase(); }
 function list(s) { return String(s).split(';').map(function(x) { return x.trim(); }).filter(Boolean); }
-var THR = list(CONFIG.thresholds).map(parseFloat).filter(function(x) { return !isNaN(x); }).sort(function(a, b) { return a - b; });
-if (!THR.length) THR = [1];
+var AUTO = norm(CONFIG.thresholds) === 'auto' || !CONFIG.thresholds.trim();
+var THR = [];   // set in mount(): fixed list or percentiles of the cells shown
 /* configurator preview (no grid there): made-up switches in the newest period */
 function previewRows() {
   var out = [];
@@ -7234,6 +7236,18 @@ function readData() {
 
 function mount(data) {
 var P = data.partners, n = P.length;
+/* thresholds: fixed list, or percentiles (nearest rank) of the non-empty cells; a threshold equal to the smallest value is dropped so the lowest color is used */
+if (AUTO) {
+  var vals = [];
+  data.cells.forEach(function(row) { row.forEach(function(cl) { if (cl.v > 0) vals.push(cl.v); }); });
+  vals.sort(function(a, b) { return a - b; });
+  THR = [];
+  for (var q = 1; q < CONFIG.autoSteps && vals.length; q++) {
+    var t = vals[Math.floor(q / CONFIG.autoSteps * vals.length)];
+    if (t > vals[0] && THR.indexOf(t) < 0) THR.push(t);
+  }
+} else THR = list(CONFIG.thresholds).map(parseFloat).filter(function(x) { return !isNaN(x); }).sort(function(a, b) { return a - b; });
+if (!THR.length) THR = [AUTO ? Infinity : 1];
 /* ── Colors ───────────────────────────────────────────────────── */
 function rgb(h) { h = String(h).replace('#', ''); if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2]; return [parseInt(h.slice(0, 2), 16) || 0, parseInt(h.slice(2, 4), 16) || 0, parseInt(h.slice(4, 6), 16) || 0]; }
 function mix(a, b, f) { var x = rgb(a), y = rgb(b); return [0, 1, 2].map(function(q) { return Math.round(x[q] + (y[q] - x[q]) * f); }); }
@@ -7312,8 +7326,8 @@ if (CONFIG.legendShow && n) {
   if (CONFIG.legendHigh) lg.appendChild(document.createTextNode(CONFIG.legendHigh));
   if (CONFIG.summaryShow && (data.sum.up || data.sum.down || data.sum.unk)) {
     var sm = div('sm-sum', lg);
-    [['\\u2191 upgrades', data.sum.up, CONFIG.upColor], ['\\u2193 downgrades', data.sum.down, CONFIG.downColor], ['? unknown', data.sum.unk, CONFIG.unkColor]].forEach(function(x) {
-      var t = document.createElement('span'); t.style.color = x[2]; t.textContent = x[0] + ' ' + fmt(x[1]); t.title = 'Same partner, another option'; sm.appendChild(t);
+    [['\\u2191 upgrades', data.sum.up, CONFIG.upColor, 'Upgrades: same partner, a higher option level'], ['\\u2193 downgrades', data.sum.down, CONFIG.downColor, 'Downgrades: same partner, a lower option level'], ['? unknown', data.sum.unk, CONFIG.unkColor, 'Unknown: same partner, level not known or equal']].forEach(function(x) {
+      var t = document.createElement('span'); t.style.color = x[2]; t.textContent = x[0] + ' ' + fmt(x[1]); t.title = x[3]; sm.appendChild(t);
     });
   }
 }
