@@ -585,8 +585,12 @@ rootEl.appendChild(card);
 var warnText = '';
 function setWarn(w) { warnText = w || ''; showState(); }
 /* spinner while the source grid is being scrolled for its remaining rows; warnings wait until that is over */
+var loadLog = { t0: 0, t1: 0, last: 0, samples: [] }, perf = { runs: 0, drawn: 0, read: 0, draw: 0, maxRead: 0, maxDraw: 0 };
 function showState() {
-  var loading = !!(gridBox && gridBox.mstrLoadState && gridBox.mstrLoadState.busy), M = tblEl && tblEl.model;
+  var loading = !!(gridBox && gridBox.mstrLoadState && gridBox.mstrLoadState.busy), M = tblEl && tblEl.model, nowT = Date.now();
+  if (loading && (!loadLog.t0 || loadLog.t1)) { loadLog.t0 = nowT; loadLog.t1 = 0; loadLog.last = 0; loadLog.samples = []; }
+  if (loading && M && nowT - loadLog.last >= 5000) { loadLog.last = nowT; loadLog.samples.push('  after ' + Math.round((nowT - loadLog.t0) / 1000) + ' s: ' + (M.m.length - M.H) + ' rows in the table'); }
+  if (!loading && loadLog.t0 && !loadLog.t1) { loadLog.t1 = nowT; if (M) loadLog.samples.push('  done: ' + (M.m.length - M.H) + ' rows in the table'); showDbg(); }
   loadEl.style.display = loading ? '' : 'none';
   if (loading) loadTxt.textContent = 'Loading data\u2026' + (M ? ' ' + (M.m.length - M.H) + ' rows' : '');
   warnEl.style.display = warnText && !loading ? '' : 'none'; warnEl.title = warnText;
@@ -1154,17 +1158,26 @@ if (CONFIG.debugShow) {
   dbg.addEventListener('mousedown', function(e) { e.stopPropagation(); });
   dbg.addEventListener('keydown', function(e) { e.stopPropagation(); });
 }
+function speedLines() {
+  var o = [], b = gridBox && gridBox.mstrLoadStats;
+  o.push('scrolling the source grid: ' + (b || 'no statistics (a container with an older version on this page may have done the loading: update them all)'));
+  o.push(loadLog.t0 ? 'seen by this table: loading ' + (loadLog.t1 ? 'took ' + ((loadLog.t1 - loadLog.t0) / 1000).toFixed(1) + ' s' : 'running for ' + ((Date.now() - loadLog.t0) / 1000).toFixed(1) + ' s') : 'this table saw no loading (the grid was complete when it started, or the loading is done by something else)');
+  o = o.concat(loadLog.samples.slice(-40));
+  o.push('this table: ' + perf.runs + ' readings (avg ' + (perf.runs ? Math.round(perf.read / perf.runs) : 0) + ' ms, max ' + perf.maxRead + ' ms), ' + perf.drawn + ' drawings (avg ' + (perf.drawn ? Math.round(perf.draw / perf.drawn) : 0) + ' ms, max ' + perf.maxDraw + ' ms)');
+  return o;
+}
 function showDbg(warn) {
   if (!dbgTa) return;
   dbgTa.value = ['== GRID TABLE ' + new Date().toLocaleTimeString() + ' | mstrmojo: ' + !!window.mstrmojo + (warn ? ' | WARNING: ' + warn : '')]
-    .concat(['== GRID'], DBG.grid, ['== SORT / TODAY', 'sort: ' + (tblEl && tblEl.model && tblEl.model.sort ? 'column ' + tblEl.model.sort.c + ' ' + (tblEl.model.sort.dir > 0 ? 'ascending' : 'descending') : 'none')], DBG.pos, ['== SELECTOR'], DBG.sel, ['== CHIP CLICKS'], DBG.clicks.slice(-12)).join('\n');
+    .concat(['== GRID'], DBG.grid, ['== SORT / TODAY', 'sort: ' + (tblEl && tblEl.model && tblEl.model.sort ? 'column ' + tblEl.model.sort.c + ' ' + (tblEl.model.sort.dir > 0 ? 'ascending' : 'descending') : 'none')], DBG.pos, ['== SPEED'], speedLines(), ['== SELECTOR'], DBG.sel, ['== CHIP CLICKS'], DBG.clicks.slice(-12)).join('\n');
 }
 
 /* ── Load, re-load when the source grid re-renders (page selector / chip / filter change) ── */
 var lastSig = null, emptyEl = null;
 function load() {
-  var res = readGrid(), g = res.g;
+  var p0 = Date.now(), res = readGrid(), g = res.g;
   var sig = g ? g.H + '|' + g.A + '|' + g.m.map(function(row) { return row.map(function(o) { return o.t + '@' + o.r + ',' + o.c; }).join('\u0001'); }).join('\u0002') : 'x' + res.warn;
+  var p1 = Date.now(); perf.runs++; perf.read += p1 - p0; perf.maxRead = Math.max(perf.maxRead, p1 - p0);
   var chipWarn = renderChips(g);
   setWarn(res.warn || chipWarn);
   showDbg(res.warn || chipWarn);
@@ -1179,6 +1192,7 @@ function load() {
     if (tblEl && tblEl.parentNode) tblEl.parentNode.removeChild(tblEl);
     tblEl = null; emptyEl = div('gt-empty', scroll); emptyEl.textContent = res.warn || 'No data';
   }
+  var p2 = Date.now(); perf.drawn++; perf.draw += p2 - p1; perf.maxDraw = Math.max(perf.maxDraw, p2 - p1);
   scroll.scrollTop = st; scroll.scrollLeft = sl;
   if (wantCenter && !isLoading()) { centerToday(); showDbg(); }
 }
