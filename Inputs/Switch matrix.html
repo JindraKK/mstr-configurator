@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style id="style-INSTANCE">
+/* ═══════════════════════════════════════════════════════════════
+   SWITCH MATRIX — MicroStrategy HTML Container
+   Styles are scoped via INSTANCE placeholder (replaced at runtime).
+   ═══════════════════════════════════════════════════════════════ */
+.sm-card-INSTANCE { position:absolute; top:5px; left:5px; right:5px; bottom:5px; box-sizing:border-box; border-radius:8px; padding:14px 18px 12px; display:flex; flex-direction:column; overflow:hidden; font-family:Tahoma, Arial, sans-serif; }
+.sm-title-INSTANCE { flex-shrink:0; margin-bottom:10px; letter-spacing:1.6px; text-transform:uppercase; font-weight:bold; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.sm-body-INSTANCE { position:relative; flex:1; min-height:0; display:grid; }
+.sm-h-INSTANCE { display:flex; align-items:center; letter-spacing:1.4px; text-transform:uppercase; font-weight:bold; white-space:nowrap; min-width:0; }
+.sm-hc-INSTANCE { justify-content:center; padding-bottom:4px; }
+.sm-hr-INSTANCE { padding-right:14px; }
+.sm-cell-INSTANCE { display:flex; flex-direction:column; align-items:center; justify-content:center; min-width:0; min-height:0; overflow:hidden; }
+.sm-num-INSTANCE { font-weight:bold; line-height:1.1; }
+.sm-det-INSTANCE { display:flex; gap:8px; margin-top:4px; padding:1px 8px; border-radius:9px; background:rgba(0,0,0,0.42); font-weight:bold; line-height:1.4; white-space:nowrap; }
+.sm-legend-INSTANCE { display:flex; align-items:center; gap:10px; flex-shrink:0; margin-top:10px; white-space:nowrap; }
+.sm-scale-INSTANCE { display:flex; width:240px; max-width:35%; height:12px; flex-shrink:0; }
+.sm-sum-INSTANCE { margin-left:auto; display:flex; gap:14px; }
+.sm-empty-INSTANCE { position:absolute; top:0; left:0; right:0; bottom:0; display:flex; align-items:center; justify-content:center; font-size:12px; color:#8F8F8F; text-align:center; padding:0 20px; }
+.sm-tip-INSTANCE { position:fixed; z-index:99999; background:#151E2B; border:1px solid rgba(74,158,191,0.3); border-radius:5px; padding:7px 10px; font-family:Tahoma, Arial, sans-serif; font-size:11px; line-height:1.5; color:#DEDEDE; white-space:nowrap; pointer-events:none; display:none; }
+.sm-tip-INSTANCE td { padding:0 0 0 12px; text-align:right; }
+.sm-tip-INSTANCE td:first-child { padding:0; text-align:left; }
+</style>
+</head>
+<body>
+<!-- Data come from the grid named in CONFIG.gridName: period, source partner, sink partner, (options and levels), one metric. -->
+<div id="sm-root-INSTANCE"></div>
+<script>
+(function() {
+/* ═══════════════════════════════════════════════════════════════
+   CONFIGURATION — edit values below
+   ═══════════════════════════════════════════════════════════════ */
+var CONFIG = {
+  gridName:           "DS Option Switches",           // grid title (aria-label)
+  periodColumn:       "Period Label",       // header name, '' = all rows; only the newest period is used
+  sourceColumn:       "source_partner",       // header name
+  sinkColumn:         "sink_partner",         // header name
+  metricColumn:       "switches",       // header name, '' = first metric
+  totalLabel:         "Total",         // rows with this text are skipped
+  gridHide:           false,
+  sourceLevelColumn:  "source_level",  // option level (1 = lowest, -1 = unknown), '' = no up / down
+  sinkLevelColumn:    "sink_level",
+  sourceOptionColumn: "source_option", // for the hover summary, '' = none
+  sinkOptionColumn:   "sink_option",
+  upColor:            "#5FD08A",
+  downColor:          "#FF7A6B",
+  unkColor:           "#C9C9C9",
+  otherColors:        "#3FA9D0; #9A8FC4; #4CAF7A; #C9796B",
+  noneName:           "No option selected",           // partner "No option selected"
+  thresholds:         "1; 5; 10; 25; 50; 100",         // ";"-separated, ascending
+  lowColor:           "#1F4F4B",
+  highColor:          "#24DBC9",
+  zeroBg:             "#243030",
+  noneBg:             "#161616",
+  emptyText:          "—",
+  legendShow:         true,
+  legendLow:          "Fewer",
+  legendHigh:         "More switches · threshold colour scale",
+  summaryShow:        true,
+  title:              "Switch matrix · from (rows) → to (columns)",
+  titleSuffix:        "[[Period]]",        // [[Period]] = the period shown
+  titleFontSize:      13,
+  headerFontSize:     13,
+  valueFontSize:      22,
+  detailFontSize:     12,
+  cellGap:            6,
+  cellRadius:         5,
+  tipShow:            true,
+  tipMax:             8,
+  titleColor:         "#CFCFCF",
+  suffixColor:        "#24DBC9",
+  legendColor:        "#9A9A9A",
+  bgColor:            "#1C1C1C",
+  borderShow:         true,
+  borderColor:        "#2E2E2E",
+  partners: [   // rows and columns in this order; name = text in the grid
+  { name: "Netflix", label: "", color: "#FF8C2B" },
+  { name: "Disney+", label: "", color: "#8B8BFF" },
+  { name: "HBO Max", label: "", color: "#DAD52B" },
+  { name: "No option selected", label: "No option", color: "#8F8F8F" },
+  { name: "", label: "", color: "#24DBC9" }
+  ],
+};
+/* ═══════════════════════════════════════════════════════════════ */
+var uid = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+var styleEl = document.getElementById('style-INSTANCE');
+if (styleEl) { styleEl.id = 'style-' + uid; styleEl.textContent = styleEl.textContent.split('INSTANCE').join(uid); }
+var rootEl = document.getElementById('sm-root-INSTANCE');
+if (rootEl) rootEl.id = 'sm-root-' + uid;
+
+/* ── MSTR grid reader ─────────────────────────────────────────────
+   Finds a grid visualization by its title (aria-label) and reads it from the DOM.
+   MSTR cell classes r-cN are FORMAT indexes (each metric format gets its own N), so the
+   structure is used instead: metric count from the grid model (gsi.mx), then in each row
+   the last M cells = metric values and the cell before them = last attribute (label). */
+function mstrGridFind(name) {
+  var boxes = document.querySelectorAll('.mstrmojo-VIBox[aria-label]'), k;
+  for (k = 0; k < boxes.length; k++) if (boxes[k].getAttribute('aria-label') === name) return boxes[k];
+  for (k = 0; k < boxes.length; k++) if (boxes[k].getAttribute('aria-label').indexOf(name) === 0) return boxes[k];
+  return null;
+}
+var mstrGridW = null;
+function mstrGridModel(box) {
+  var all = window.mstrmojo && window.mstrmojo.all;
+  if (mstrGridW && mstrGridW.gridData && mstrGridW.domNode && box.contains(mstrGridW.domNode)) return mstrGridW.gridData;
+  mstrGridW = null;
+  if (!all) return null;
+  for (var id in all) { var w = all[id]; if (w && w.gridData && w.domNode && box.contains(w.domNode)) { mstrGridW = w; return w.gridData; } }
+  return null;
+}
+/* the data table: has grid cells and no nested table (MSTR also keeps an outer layout table and a clone of the
+   grid for the fixed header); the clone may miss rows loaded later → the one with the most rows wins */
+function mstrGridTable(box) {
+  var tables = box.querySelectorAll('table'), tbl = null;
+  for (var k = 0; k < tables.length; k++) {
+    var t = tables[k];
+    if (!t.querySelector('td.xtab-td') || t.querySelector('table')) continue;
+    if (!tbl || (t.rows.length > tbl.rows.length && t.rows[0].textContent === tbl.rows[0].textContent)) tbl = t;
+  }
+  return tbl;
+}
+/* MSTR adds the rows of a long grid only while it is being scrolled (even with incremental fetch off). This scrolls the
+   grid to the end once and back; the added rows reach the containers through mstrGridWatch. Runs again after the grid
+   is re-rendered (selector / filter change). The state is kept on the grid, so several containers share one run. */
+var mstrGridUsed = [];   // grids this container reads
+function mstrGridLoad(box) {
+  if (mstrGridUsed.indexOf(box) < 0) mstrGridUsed.push(box);
+  var st = box.mstrLoadState || (box.mstrLoadState = { busy: false, row: null, rows: 0, runs: [] });
+  function scroller() {
+    var t = mstrGridTable(box), e = t && t.parentNode;
+    var list = box.querySelectorAll('.mstrmojo-scrollNode');
+    for (var k = 0; k < list.length; k++) if (list[k].clientHeight > 0 && list[k].scrollHeight > list[k].clientHeight + 4) return list[k];
+    for (; e && e !== box; e = e.parentNode) if (e.clientHeight > 0 && e.scrollHeight > e.clientHeight + 4 && getComputedStyle(e).overflowY !== 'visible') return e;
+    return null;
+  }
+  function count() { var t = mstrGridTable(box); return t ? t.rows.length : 0; }
+  function firstRow() { var t = mstrGridTable(box); return t && t.rows[1] || null; }
+  /* a long grid comes in blocks: a block not fetched yet is one tall empty row, e.g. <td style="height:700px"> */
+  function gaps() {
+    var t = mstrGridTable(box), list = [];
+    for (var k = 0; t && k < t.rows.length; k++) {
+      var c = t.rows[k].cells;
+      if (c.length === 1 && c[0].style.height && !c[0].textContent.trim() && !c[0].getAttribute('r')) list.push(t.rows[k]);
+    }
+    return list;
+  }
+  function remember() { st.row = firstRow(); st.rows = count(); }
+  /* the user clicked (filter, selector …) → a re-rendered grid is their doing, not a loop: the brake below starts over */
+  if (!st.clicks) { st.clicks = true; document.addEventListener('mouseup', function(e) { if (e.isTrusted) st.runs = []; }, true); }
+  if (st.busy || (st.row && st.row === firstRow() && count() === st.rows)) return;
+  if (st.row && st.row === firstRow() && count() > st.rows) st.runs = [];   // rows that came after the last run = progress, not a loop → go on
+  var sc = scroller(), now = Date.now();
+  if (!sc) return;                                          // everything fits, or the grid is not visible yet
+  st.runs = st.runs.filter(function(t) { return now - t < 60000; });
+  if (st.runs.length >= 6) return;                          // safety brake: the grid keeps re-rendering
+  st.runs.push(now); st.busy = true;
+  var home = sc.scrollTop, before = count(), sig = '', since = now, nudged = now, bottom = 0, touched = false, aim = null, aimAt = 0, best = 0, bestAt = now, pass = 1, visits = 0, waits = [];
+  /* the event is also sent by hand: browsers delay or skip it when the page is not being painted */
+  function go(y) { sc.scrollTop = y; sc.dispatchEvent(new Event('scroll')); }
+  function touch() { touched = true; }
+  box.addEventListener('wheel', touch); box.addEventListener('mousedown', touch);
+  function finish(restore) {
+    box.removeEventListener('wheel', touch); box.removeEventListener('mousedown', touch);
+    var full = count();
+    box.mstrLoadStats = 'rows ' + before + ' -> ' + full + ' in ' + ((Date.now() - now) / 1000).toFixed(1) + ' s, ' + visits + ' block visits, ' + pass + ' pass(es)' + (touched ? ', stopped by the user' : '');
+    if (waits.length) { var ws = waits.slice().sort(function(a, b) { return a - b; }), bk = [0, 0, 0, 0, 0]; ws.forEach(function(w) { bk[w < 1000 ? 0 : w < 2000 ? 1 : w < 4000 ? 2 : w < 8000 ? 3 : 4]++; }); box.mstrLoadStats += '; wait per block: median ' + (ws[ws.length >> 1] / 1000).toFixed(1) + ' s, max ' + (ws[ws.length - 1] / 1000).toFixed(1) + ' s, blocks <1 s: ' + bk[0] + ', 1-2 s: ' + bk[1] + ', 2-4 s: ' + bk[2] + ', 4-8 s: ' + bk[3] + ', >8 s: ' + bk[4]; }
+    if (restore && !touched && sc.isConnected) go(home);
+    setTimeout(function() {
+      /* a grid that drops the rows again on the way back stays scrolled to the end */
+      if (count() < full && restore && !touched && sc.isConnected && !st.stay) { st.stay = true; since = Date.now(); sig = ''; step(); return; }
+      remember(); st.busy = false;
+      if (window.console && full > before) console.info('[MSTR grid] "' + box.getAttribute('aria-label') + '": rows loaded by scrolling ' + before + ' -> ' + full);
+    }, 400);
+  }
+  function step() {
+    if (!document.body.contains(sc)) { sc = scroller(); if (!sc) { st.busy = false; return; } }
+    var max = sc.scrollHeight - sc.clientHeight, t = Date.now(), cur = sc.scrollHeight + '|' + count();
+    if (cur !== sig) { sig = cur; since = t; }
+    /* first every block that is still missing: MSTR fetches it only while the scroll position rests on it */
+    var miss = gaps(), gap = null, key = now + '.' + pass;
+    for (var k = 0; k < miss.length && !gap; k++) if (miss[k].mstrSkip !== key) gap = miss[k];
+    if (!gap && miss.length && pass < 3) { pass++; aim = null; bestAt = t; gap = miss[0]; key = now + '.' + pass; }   // once more for those that did not come
+    if (miss.length < best || !best) { best = miss.length; bestAt = t; }
+    if (gap && t - bestAt < 60000) {                          // gives up when blocks stop arriving
+      var y = sc.scrollTop + gap.getBoundingClientRect().top - sc.getBoundingClientRect().top + (pass - 1) * 200;   // a retry rests elsewhere in the block
+      if (gap !== aim) { if (aim && !aim.isConnected) waits.push(t - aimAt); aim = gap; aimAt = nudged = t; visits++; go(y); }
+      else if (t - aimAt > 10000) gap.mstrSkip = key;         // this one does not come → the others first
+      else if (t - nudged > 2000) { nudged = t; go(y + 20); go(y); }
+      since = t; bottom = 0;
+      if (touched || t - now > 600000) { finish(false); return; }
+      setTimeout(step, 60); return;
+    }
+    if (sc.scrollTop < max - 2) go(Math.min(max, sc.scrollTop + Math.max(40, sc.clientHeight * 0.9)));
+    else if (bottom && t - Math.max(since, bottom) > 4000) { finish(!st.stay); return; }   // waited 4 s at the end and nothing new came
+    else if (t - nudged > 700) { nudged = t; go(max - 20); go(max); }   // a request made too early may have been ignored → ask again
+    bottom = sc.scrollTop < max - 2 ? 0 : bottom || t;        // when the end was reached (the server may need seconds from then)
+    if (touched || t - now > 600000) { finish(false); return; }
+    setTimeout(step, 60);
+  }
+  step();
+}
+/* returns { cols: [metric column headers], attrCols: [attribute column headers], rows: [{ label, attrs: [], vals: [] }], warn }
+   — or null when the grid is not on the page. attrs = one value per attribute column; merged (row-spanned) cells
+   are carried down from the row above, a col-spanned cell (e.g. "Total") fills every column it covers. */
+function mstrGridRead(name, emptyZero, hide) {
+  var box = mstrGridFind(name), k, r;
+  if (!box) return null;
+  if (hide && box.style.visibility !== 'hidden') box.style.visibility = 'hidden';
+  var tbl = mstrGridTable(box);
+  try { mstrGridLoad(box); } catch (e) {}
+  if (!tbl || tbl.rows.length < 2) return { cols: [], rows: [], warn: 'Grid "' + name + '" has no rows' };
+  function txt(cell) { return cell.textContent.replace(/\s+/g, ' ').trim(); }
+  var gd = null; try { gd = mstrGridModel(box); } catch (e) {}
+  var M = gd && gd.gsi && gd.gsi.mx ? gd.gsi.mx.length : 0;
+  if (!M) {  /* no model → metric count = trailing numeric/empty columns */
+    var NUMERIC = /^[-(]?[0-9.,\s\u00a0%]*[)]?$/;
+    M = Infinity;
+    for (r = 1; r < tbl.rows.length; r++) {
+      var cs = tbl.rows[r].cells, tr = 0;
+      while (tr < cs.length && NUMERIC.test(txt(cs[cs.length - 1 - tr]))) tr++;
+      M = Math.min(M, tr);
+    }
+    if (!isFinite(M) || M < 1) M = 1;
+  }
+  var hdr = tbl.rows[0].cells, cols = [], attrCols = [], rows = [], prev = [], s;
+  for (k = 0; k < M; k++) { var hc = hdr[hdr.length - M + k]; cols.push(hc ? txt(hc) : (gd && gd.gsi.mx[k] ? gd.gsi.mx[k].n : '')); }
+  for (k = 0; k < hdr.length - M; k++) for (s = 0; s < (hdr[k].colSpan || 1); s++) attrCols.push(txt(hdr[k]));
+  for (r = 1; r < tbl.rows.length; r++) {
+    var cells = tbl.rows[r].cells, vals = [];
+    if (cells.length < M) continue;
+    for (k = 0; k < M; k++) { var v = txt(cells[cells.length - M + k]); vals.push(v === '' && emptyZero ? '0' : v); }
+    /* attribute cells fill the attribute columns from the right; missing leading ones = merged cells from above */
+    var attrs = prev.slice(), pos = attrCols.length - 1;
+    for (k = cells.length - M - 1; k >= 0 && pos >= 0; k--) for (s = 0; s < (cells[k].colSpan || 1) && pos >= 0; s++) attrs[pos--] = txt(cells[k]);
+    prev = attrs;
+    rows.push({ label: cells.length > M ? txt(cells[cells.length - M - 1]) : '', attrs: attrs, vals: vals });
+  }
+  return { cols: cols, attrCols: attrCols, rows: rows, warn: '' };
+}
+/* column index by header name (case-insensitive), -1 = not in the grid */
+function mstrGridCol(cols, name) {
+  var n = String(name).trim().toLowerCase();
+  for (var k = 0; k < cols.length; k++) if (cols[k].toLowerCase() === n) return k;
+  return -1;
+}
+/* small "Loading data" badge in the card (class ownClass) while a grid it reads is being scrolled for its remaining rows */
+function mstrGridBadge(ownClass) {
+  var badge = null, text = null, gone = 0;
+  var timer = setInterval(function() {
+    var card = document.querySelector('.' + ownClass);
+    if (!card) { if (++gone > 100) clearInterval(timer); return; }
+    gone = 0;
+    var busy = mstrGridUsed.some(function(b) { return document.body.contains(b) && b.mstrLoadState && b.mstrLoadState.busy; });
+    if (!busy) { if (badge && badge.parentNode) badge.parentNode.removeChild(badge); return; }
+    if (!badge) {
+      badge = document.createElement('div'); badge.title = 'Loading data\u2026';
+      badge.style.cssText = 'position:absolute;right:8px;bottom:6px;z-index:50;display:flex;align-items:center;gap:6px;padding:3px 7px;border-radius:10px;background:rgba(20,20,20,0.85);color:#B8C2D2;font:11px/1 Tahoma,Arial,sans-serif;letter-spacing:normal;text-transform:none;white-space:nowrap;pointer-events:none';
+      var spin = document.createElement('span');
+      spin.style.cssText = 'width:12px;height:12px;box-sizing:border-box;border:2px solid rgba(145,159,180,0.3);border-top-color:#E20074;border-radius:50%';
+      if (spin.animate) spin.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }], { duration: 800, iterations: Infinity });
+      text = document.createElement('span'); text.textContent = 'Loading data\u2026';
+      badge.appendChild(spin); badge.appendChild(text);
+    }
+    if (badge.parentNode !== card) {
+      if (getComputedStyle(card).position === 'static') card.style.position = 'relative';
+      card.appendChild(badge);
+    }
+    text.style.display = card.clientWidth < 220 ? 'none' : '';
+  }, 300);
+}
+/* calls fn (debounced) whenever a grid on the page re-renders — e.g. after a page selector change */
+function mstrGridWatch(fn, ownClass, ownBadge) {
+  if (!ownBadge) mstrGridBadge(ownClass);   // ownBadge = the element shows its own loading state
+  if (!window.MutationObserver) return;
+  var timer = 0, last = 0;
+  function run() { timer = 0; last = Date.now(); fn(); }
+  new MutationObserver(function(muts) {
+    for (var q = 0; q < muts.length; q++) {
+      var tg = muts[q].target; if (tg.nodeType !== 1) tg = tg.parentNode;
+      if (!tg || !tg.closest || tg.closest('.' + ownClass) || !tg.closest('.mstrmojo-VIBox')) continue;
+      /* while a grid is being loaded it changes all the time: read it every 2 s (not after every change), reading and drawing thousands of rows would slow the loading itself */
+      if (mstrGridUsed.some(function(b) { return b.mstrLoadState && b.mstrLoadState.busy; })) { if (!timer) timer = setTimeout(run, Math.max(250, 2000 - (Date.now() - last))); return; }
+      clearTimeout(timer); timer = setTimeout(run, 250); return;
+    }
+  }).observe(document.body, { childList: true, subtree: true, characterData: true });
+}
+/* ── Missing periods ──────────────────────────────────────────────
+   Label <-> running number of the period, so a gap in the numbers = missing periods.
+   Known formats: 2026-W40 (ISO weeks, 52/53 per year), 2026-10, 2026-10-03, 2026-Q4, 2026. */
+function periodParse(l) {
+  var m, D = 86400000;
+  function p2(x) { return (x < 10 ? '0' : '') + x; }
+  if ((m = /^([0-9]{4})([- ]?)W([0-9]{1,2})$/i.exec(l))) {
+    var pad = m[3].length === 2, sep = m[2], j4 = Date.UTC(+m[1], 0, 4);
+    var mon = j4 - ((new Date(j4).getUTCDay() + 6) % 7) * D;          // Monday of ISO week 1
+    return { kind: 'w', no: Math.round((mon - Date.UTC(1970, 0, 5)) / D / 7) + (+m[3] - 1), fmt: function(no) {
+      var th = new Date(Date.UTC(1970, 0, 8) + no * 7 * D), y = th.getUTCFullYear();  // Thursday decides the ISO year
+      var w = Math.floor((th.getTime() - Date.UTC(y, 0, 1)) / D / 7) + 1;
+      return y + sep + 'W' + (pad ? p2(w) : w);
+    } };
+  }
+  if ((m = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/.exec(l))) return { kind: 'd', no: Math.round(Date.UTC(+m[1], m[2] - 1, +m[3]) / D), fmt: function(no) { return new Date(no * D).toISOString().slice(0, 10); } };
+  if ((m = /^([0-9]{4})([- ]?)Q([1-4])$/i.exec(l))) { var qs = m[2]; return { kind: 'q', no: m[1] * 4 + (m[3] - 1), fmt: function(no) { return Math.floor(no / 4) + qs + 'Q' + (no % 4 + 1); } }; }
+  if ((m = /^([0-9]{4})-([0-9]{2})$/.exec(l))) return { kind: 'm', no: m[1] * 12 + (m[2] - 1), fmt: function(no) { return Math.floor(no / 12) + '-' + p2(no % 12 + 1); } };
+  if (/^[0-9]{4}$/.test(l)) return { kind: 'y', no: +l, fmt: function(no) { return '' + no; } };
+  return null;
+}
+/* inserts the periods missing between the first and the last label; cols = value arrays parallel to rawX, missing = value for an added period.
+   Returns { rawX, cols, warn } — unchanged (with a warning) when the labels are not a clean ascending time axis. */
+function periodFill(rawX, cols, missing) {
+  function skip(why) { return { rawX: rawX, cols: cols, warn: 'Missing periods not filled: ' + why }; }
+  if (rawX.length < 2) return { rawX: rawX, cols: cols, warn: '' };
+  if (cols.some(function(c) { return c.length && c.length !== rawX.length; })) return skip('number of values and labels differs');
+  var ps = [], k;
+  for (k = 0; k < rawX.length; k++) {
+    var p = periodParse(rawX[k]);
+    if (!p || p.fmt(p.no).toUpperCase() !== rawX[k].toUpperCase()) return skip('unknown period "' + rawX[k] + '"');
+    if (k && p.kind !== ps[0].kind) return skip('mixed period formats');
+    if (k && p.no <= ps[k - 1].no) return skip('labels are not ascending or repeat ("' + rawX[k] + '")');
+    ps.push(p);
+  }
+  if (ps[ps.length - 1].no - ps[0].no > 3000) return skip('range too long');
+  var ox = [], oc = cols.map(function() { return []; });
+  ps.forEach(function(p, i) {
+    for (var no = i ? ps[i - 1].no + 1 : p.no; no < p.no; no++) { ox.push(p.fmt(no)); oc.forEach(function(c, q) { if (cols[q].length) c.push(missing); }); }
+    ox.push(rawX[i]); oc.forEach(function(c, q) { if (cols[q].length) c.push(cols[q][i]); });
+  });
+  return { rawX: ox, cols: oc, warn: '' };
+}
+/* ── Data ─────────────────────────────────────────────────────── */
+/* ── Numbers as MSTR shows them, in any locale: "1,105" / "1.105" / "1 105" / "1'105" = 1105,
+   "1.105,5" = "1,105.5" = 1105.5. Returns the number written with a dot and no thousands separator
+   (other characters such as "%", "(", ")" are kept). One separator followed by exactly three digits ("1.105",
+   "1,105") is ambiguous. The page's numbers decide: "12,5", "1.105.000" or "1.105,5" show which separator is the
+   decimal one (remembered in window.mstrNumDec, shared by all containers). Until such a number is seen, the
+   ambiguous one counts as thousands (dashboards show counts far more often than three decimals). */
+function numNorm(s) {
+  s = String(s == null ? '' : s).replace(/[\s\u00a0\u2007\u2009\u202f'\u2019]/g, '').replace(/\u2212/g, '-');
+  var d = s.lastIndexOf('.'), c = s.lastIndexOf(',');
+  function learn(dec) { if (!window.mstrNumDec) window.mstrNumDec = dec; }
+  if (d >= 0 && c >= 0) {   // both: the last one is the decimal separator
+    var dec = d > c ? '.' : ',', grp = dec === '.' ? ',' : '.';
+    if (/[0-9]/.test(s)) learn(dec);
+    return s.split(grp).join('').replace(dec, '.');
+  }
+  var ch = d >= 0 ? '.' : c >= 0 ? ',' : '', other = ch === '.' ? ',' : '.';
+  if (!ch) return s;
+  if (s.split(ch).length > 2) { if (/^[^0-9]*[0-9]{1,3}([.,][0-9]{3})+[^0-9]*$/.test(s)) learn(other); return s.split(ch).join(''); }   // "1.105.000"
+  if (/^[^0-9]*[1-9][0-9]{0,2}[.,][0-9]{3}[^0-9]*$/.test(s)) return window.mstrNumDec === ch ? s.replace(ch, '.') : s.split(ch).join('');   // "1.105"
+  if (/[0-9][.,][0-9]/.test(s) && !/[.,][0-9]{3}([^0-9]|$)/.test(s)) learn(ch);   // "12,5", "0.25"
+  return s.replace(ch, '.');
+}
+
+function parseNum(s) {
+  s = String(s).split(' ').join('').split(String.fromCharCode(160)).join('').split('%').join('');
+  s = numNorm(s);
+  return /^[-+]?([0-9]+([.][0-9]*)?|[.][0-9]+)$/.test(s) ? parseFloat(s) : NaN;
+}
+function norm(s) { return String(s).trim().toLowerCase(); }
+function list(s) { return String(s).split(';').map(function(x) { return x.trim(); }).filter(Boolean); }
+var THR = list(CONFIG.thresholds).map(parseFloat).filter(function(x) { return !isNaN(x); }).sort(function(a, b) { return a - b; });
+if (!THR.length) THR = [1];
+/* configurator preview (no grid there): made-up switches in the newest period */
+function previewRows() {
+  var out = [];
+  function add(s, k, so, ko, sl, kl, v) { out.push({ p: '2026-12-14', s: s, k: k, so: so, ko: ko, sl: sl, kl: kl, v: v }); }
+  add('Netflix', 'Netflix', 'NETFLIX STANDARD M.W. BY TELEK. (INKL)S+', 'NETFLIX STANDARD UPGRADE S+ BY TELEKOM', 1, 2, 2);
+  add('Netflix', 'Netflix', 'NETFLIX STANDARD M.W. BY TELEK. (INKL)S+', 'NETFLIX PREMIUM UPGRADE S+ BY TELEKOM', 1, 3, 3);
+  add('Netflix', 'Netflix', 'NETFLIX PREMIUM UPGRADE S+ BY TELEKOM', 'NETFLIX STANDARD UPGRADE S+ BY TELEKOM', 3, 2, 1);
+  add('Netflix', 'Disney+', 'NETFLIX STANDARD M.W. BY TELEK. (INKL)S+', 'DISNEY+ STANDARD M.W. BY TELEK. (INKL)S+', 1, 1, 4);
+  add('Disney+', 'Netflix', 'DISNEY+ STANDARD M.W. BY TELEK. (INKL)S+', 'NETFLIX STANDARD M.W. BY TELEK. (INKL)S+', 1, 1, 12);
+  add('Disney+', 'Disney+', 'DISNEY+ STANDARD M.W. BY TELEK. (INKL)S+', 'DISNEY+ STANDARD UPGRADES+ BY TELEKOM', 1, 2, 6);
+  add('Disney+', 'HBO Max', 'DISNEY+ STANDARD M.W. BY TELEK. (INKL)S+', 'HBO MAX BASIS M.W. BY TELEKOM (INKL.)S+', 1, 1, 27);
+  add('HBO Max', 'HBO Max', 'HBO MAX BASIS M.W. BY TELEKOM (INKL.)S+', 'HBO MAX STANDARD UPGRADE S+ BY TELEKOM', 1, 2, 9);
+  add('HBO Max', 'HBO Max', 'HBO MAX STANDARD UPGRADE S+ BY TELEKOM', 'HBO MAX BASIS M.W. BY TELEKOM (INKL.)S+', 2, 1, 4);
+  add('HBO Max', 'Disney+', 'HBO MAX BASIS M.W. BY TELEKOM (INKL.)S+', 'DISNEY+ STANDARD M.W. BY TELEK. (INKL)S+', 1, 1, 3);
+  add('No option selected', 'Netflix', 'N/A', 'NETFLIX STANDARD M.W. BY TELEK. (INKL)S+', 0, 1, 74);
+  add('No option selected', 'Netflix', 'N/A', 'NETFLIX STANDARD UPGRADE S+ BY TELEKOM', 0, 2, 12);
+  add('No option selected', 'Disney+', 'N/A', 'DISNEY+ STANDARD M.W. BY TELEK. (INKL)S+', 0, 1, 37);
+  add('No option selected', 'HBO Max', 'N/A', 'HBO MAX BASIS M.W. BY TELEKOM (INKL.)S+', 0, 1, 18);
+  add('Netflix', 'No option selected', 'NETFLIX STANDARD M.W. BY TELEK. (INKL)S+', 'N/A', 1, 0, 8);
+  add('Disney+', 'No option selected', 'DISNEY+ STANDARD M.W. BY TELEK. (INKL)S+', 'N/A', 1, 0, 3);
+  return out;
+}
+/* level of an option: a number; anything else = unknown (-1) */
+function lvl(s) { var x = parseNum(s == null ? '' : s); return isNaN(x) ? -1 : x; }
+/* returns { period, partners: [{ name, label, color, none }], cells[i][j] = { v, up, down, unk, pairs }, sum: { up, down, unk }, warn } */
+function readData() {
+  var g = mstrGridRead(CONFIG.gridName, true, CONFIG.gridHide), raw = [], warn = '';
+  function fail(w) { return { period: '', partners: [], cells: [], sum: { up: 0, down: 0, unk: 0 }, warn: w }; }
+  if (!g) {
+    if (window.mstrmojo) return fail('Grid "' + CONFIG.gridName + '" not found on this page \u2014 check its title');
+    raw = previewRows();
+  } else if (!g.rows.length) return fail(g.warn);
+  else {
+    var ac = g.attrCols;
+    var col = function(name) { return name ? mstrGridCol(ac, name) : -1; };
+    var pc = col(CONFIG.periodColumn), sc = col(CONFIG.sourceColumn), kc = col(CONFIG.sinkColumn);
+    var slc = col(CONFIG.sourceLevelColumn), klc = col(CONFIG.sinkLevelColumn), soc = col(CONFIG.sourceOptionColumn), koc = col(CONFIG.sinkOptionColumn);
+    var mc = CONFIG.metricColumn ? mstrGridCol(g.cols, CONFIG.metricColumn) : 0;
+    var miss = [];
+    if (CONFIG.periodColumn && pc < 0) miss.push(CONFIG.periodColumn);
+    if (sc < 0) miss.push(CONFIG.sourceColumn || 'source partner column');
+    if (kc < 0) miss.push(CONFIG.sinkColumn || 'sink partner column');
+    if (mc < 0) miss.push(CONFIG.metricColumn);
+    if (miss.length) return fail('Not in grid "' + CONFIG.gridName + '": ' + miss.join(', ') + ' (has: ' + ac.concat(g.cols).join(', ') + ')');
+    if ((CONFIG.sourceLevelColumn && slc < 0) || (CONFIG.sinkLevelColumn && klc < 0)) warn = 'Level column not in the grid \u2014 upgrades and downgrades are counted as unknown';
+    var tot = norm(CONFIG.totalLabel), bad = 0;
+    g.rows.forEach(function(r) {
+      var p = pc >= 0 ? r.attrs[pc] || '' : '', s = r.attrs[sc] || '', t = r.attrs[kc] || '';
+      if (!s || !t || (tot && (norm(p) === tot || norm(s) === tot || norm(t) === tot))) return;
+      var x = parseNum(r.vals[mc]);
+      if (isNaN(x) || x < 0) { bad++; x = 0; }
+      raw.push({ p: p, s: s, k: t, so: soc >= 0 ? r.attrs[soc] || '' : '', ko: koc >= 0 ? r.attrs[koc] || '' : '', sl: slc >= 0 ? lvl(r.attrs[slc]) : -1, kl: klc >= 0 ? lvl(r.attrs[klc]) : -1, v: x });
+    });
+    if (bad) warn = (warn ? warn + '; ' : '') + bad + ' value(s) are not positive numbers \u2014 counted as 0';
+  }
+  /* only the newest period: by time when every label is a known period, otherwise the last one in the grid */
+  var labels = [], seen = {};
+  raw.forEach(function(r) { if (!seen['_' + r.p]) { seen['_' + r.p] = 1; labels.push(r.p); } });
+  var period = labels.length ? labels[labels.length - 1] : '';
+  var ps = labels.map(function(l) { return { l: l, p: periodParse(l) }; });
+  if (ps.length && ps.every(function(x) { return x.p && x.p.kind === ps[0].p.kind; })) period = ps.sort(function(a, b) { return a.p.no - b.p.no; })[ps.length - 1].l;
+  if (labels.length > 1) raw = raw.filter(function(r) { return r.p === period; });
+  /* listed partners first, then the others in grid order */
+  var plist = [], at = {};
+  CONFIG.partners.forEach(function(s) { if (s.name && at['_' + norm(s.name)] === undefined) { at['_' + norm(s.name)] = plist.length; plist.push({ name: s.name, label: s.label || s.name, color: s.color }); } });
+  var extra = list(CONFIG.otherColors), nx = 0;
+  if (!extra.length) extra = ['#7F8C9B'];
+  function idx(name) {
+    var key = '_' + norm(name);
+    if (at[key] === undefined) { at[key] = plist.length; plist.push({ name: name, label: name, color: extra[nx++ % extra.length] }); }
+    return at[key];
+  }
+  raw.forEach(function(r) { r.si = idx(r.s); r.ki = idx(r.k); });
+  var n = plist.length, cells = [], sum = { up: 0, down: 0, unk: 0 }, i, j;
+  for (i = 0; i < n; i++) { cells[i] = []; for (j = 0; j < n; j++) cells[i][j] = { v: 0, up: 0, down: 0, unk: 0, pairs: [] }; }
+  raw.forEach(function(r) {
+    var cl = cells[r.si][r.ki], kind = '';
+    cl.v += r.v;
+    if (r.si === r.ki) {
+      /* same partner, another option: higher sink level = upgrade; unknown / equal level / same option = unknown change */
+      kind = r.sl > 0 && r.kl > 0 && r.kl !== r.sl && norm(r.so) !== norm(r.ko) ? (r.kl > r.sl ? 'up' : 'down') : 'unk';
+      cl[kind] += r.v; sum[kind] += r.v;
+    }
+    cl.pairs.push({ from: r.so, to: r.ko, v: r.v, kind: kind });
+  });
+  var none = norm(CONFIG.noneName);
+  var partners = plist.map(function(p) { p.none = !!none && norm(p.name) === none; return p; });
+  return { period: period, partners: partners, cells: cells, sum: sum, warn: warn };
+}
+
+function mount(data) {
+var P = data.partners, n = P.length;
+/* ── Colors ───────────────────────────────────────────────────── */
+function rgb(h) { h = String(h).replace('#', ''); if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2]; return [parseInt(h.slice(0, 2), 16) || 0, parseInt(h.slice(2, 4), 16) || 0, parseInt(h.slice(4, 6), 16) || 0]; }
+function mix(a, b, f) { var x = rgb(a), y = rgb(b); return [0, 1, 2].map(function(q) { return Math.round(x[q] + (y[q] - x[q]) * f); }); }
+function css(a) { return 'rgb(' + a.join(',') + ')'; }
+function lum(a) { return 0.299 * a[0] + 0.587 * a[1] + 0.114 * a[2]; }
+/* step of a value: number of thresholds reached; 0 = below the first one */
+function step(v) { var s = 0; THR.forEach(function(t) { if (v >= t) s++; }); return s; }
+function stepRgb(s) { return mix(CONFIG.lowColor, CONFIG.highColor, THR.length ? s / THR.length : 1); }
+function fmt(x) { return x.toLocaleString('en-US'); }
+
+/* ── DOM ──────────────────────────────────────────────────────── */
+function div(cls, parent, tag) { var e = document.createElement(tag || 'div'); e.className = cls + '-' + uid; if (parent) parent.appendChild(e); return e; }
+var card = div('sm-card');
+card.style.background = CONFIG.bgColor;
+card.style.border = CONFIG.borderShow ? '1px solid ' + CONFIG.borderColor : 'none';
+
+var suffix = CONFIG.titleSuffix.split('[[Period]]').join(data.period).trim();
+if (CONFIG.title || suffix) {
+  var title = div('sm-title', card); title.style.fontSize = CONFIG.titleFontSize + 'px'; title.style.color = CONFIG.titleColor;
+  title.textContent = CONFIG.title;
+  if (suffix) { var sf = document.createElement('span'); sf.style.color = CONFIG.suffixColor; sf.textContent = (CONFIG.title ? ' \u00B7 ' : '') + suffix; title.appendChild(sf); }
+}
+var body = div('sm-body', card);
+var tip = div('sm-tip', document.body);
+function hideTip() { tip.style.display = 'none'; }
+
+if (n) {
+  body.style.gridTemplateColumns = 'max-content repeat(' + n + ', minmax(0, 1fr))';
+  body.style.gridTemplateRows = 'auto repeat(' + n + ', minmax(0, 1fr))';
+  body.style.gap = CONFIG.cellGap + 'px';
+  div('sm-h', body);   // top-left corner
+  P.forEach(function(p) { var h = div('sm-h', body); h.className += ' sm-hc-' + uid; h.style.color = p.color; h.style.fontSize = CONFIG.headerFontSize + 'px'; h.textContent = p.label; });
+  P.forEach(function(rp, i) {
+    var h = div('sm-h', body); h.className += ' sm-hr-' + uid; h.style.color = rp.color; h.style.fontSize = CONFIG.headerFontSize + 'px'; h.textContent = rp.label;
+    P.forEach(function(cp, j) {
+      var cl = data.cells[i][j], el = div('sm-cell', body), bg, fg;
+      el.style.borderRadius = CONFIG.cellRadius + 'px';
+      if (i === j && rp.none && !cl.v) {   // nothing to switch to — a dot
+        el.style.background = CONFIG.noneBg;
+        var dot = document.createElement('div'); dot.style.cssText = 'width:4px;height:4px;border-radius:50%;background:#5A5A5A;'; el.appendChild(dot);
+        return;
+      }
+      if (!cl.v) {
+        el.style.background = CONFIG.zeroBg;
+        var em = div('sm-num', el); em.style.fontSize = CONFIG.valueFontSize + 'px'; em.style.color = 'rgba(255,255,255,0.55)'; em.textContent = CONFIG.emptyText;
+      } else {
+        bg = stepRgb(step(cl.v)); fg = lum(bg) > 150 ? '#10201F' : '#FFFFFF';
+        el.style.background = css(bg);
+        var nm = div('sm-num', el); nm.style.fontSize = CONFIG.valueFontSize + 'px'; nm.style.color = fg; nm.textContent = fmt(cl.v);
+        if (i === j && (cl.up || cl.down || cl.unk)) {
+          var d = div('sm-det', el); d.style.fontSize = CONFIG.detailFontSize + 'px';
+          [['up', '\u2191', CONFIG.upColor], ['down', '\u2193', CONFIG.downColor], ['unk', '?', CONFIG.unkColor]].forEach(function(x) {
+            if (!cl[x[0]]) return;
+            var s = document.createElement('span'); s.style.color = x[2]; s.textContent = x[1] + ' ' + fmt(cl[x[0]]); d.appendChild(s);
+          });
+        }
+      }
+      if (CONFIG.tipShow && cl.v) {
+        el.addEventListener('mousemove', function(e) { fillTip(rp, cp, cl); moveTip(e); });
+        el.addEventListener('mouseleave', hideTip);
+      }
+    });
+  });
+} else { var empty = div('sm-empty', body); empty.textContent = data.warn || 'No data'; }
+
+/* ── Legend ───────────────────────────────────────────────────── */
+if (CONFIG.legendShow && n) {
+  var lg = div('sm-legend', card); lg.style.fontSize = '12px'; lg.style.color = CONFIG.legendColor;
+  if (CONFIG.legendLow) lg.appendChild(document.createTextNode(CONFIG.legendLow));
+  var sc = div('sm-scale', lg);
+  for (var s = 0; s <= THR.length; s++) {
+    var seg = document.createElement('div'); seg.style.cssText = 'flex:1;background:' + css(stepRgb(s)) + ';';
+    seg.title = s === 0 ? '< ' + THR[0] : '\u2265 ' + THR[s - 1];
+    sc.appendChild(seg);
+  }
+  if (CONFIG.legendHigh) lg.appendChild(document.createTextNode(CONFIG.legendHigh));
+  if (CONFIG.summaryShow && (data.sum.up || data.sum.down || data.sum.unk)) {
+    var sm = div('sm-sum', lg);
+    [['\u2191 upgrades', data.sum.up, CONFIG.upColor], ['\u2193 downgrades', data.sum.down, CONFIG.downColor], ['? unknown', data.sum.unk, CONFIG.unkColor]].forEach(function(x) {
+      var t = document.createElement('span'); t.style.color = x[2]; t.textContent = x[0] + ' ' + fmt(x[1]); t.title = 'Same partner, another option'; sm.appendChild(t);
+    });
+  }
+}
+
+if (data.warn) {
+  var warnEl = document.createElement('div'); warnEl.textContent = '\u26A0'; warnEl.title = data.warn;
+  warnEl.style.cssText = 'position:absolute;top:4px;right:6px;font-size:12px;line-height:1;color:#E5A04B;cursor:help;opacity:0.85;';
+  card.appendChild(warnEl);
+  if (window.console) console.warn('[Switch Matrix] ' + data.warn);
+}
+rootEl.appendChild(card);
+
+/* ── Hover ────────────────────────────────────────────────────── */
+function tcell(tr, str, color, bold) { var td = document.createElement('td'); td.textContent = str; if (color) td.style.color = color; if (bold) td.style.fontWeight = 'bold'; tr.appendChild(td); return td; }
+function fillTip(rp, cp, cl) {
+  tip.textContent = '';
+  var h = document.createElement('div'); h.style.cssText = 'font-weight:bold;color:#FFFFFF;margin-bottom:3px;';
+  var a = document.createElement('span'); a.style.color = rp.color; a.textContent = rp.label;
+  var b = document.createElement('span'); b.style.color = cp.color; b.textContent = cp.label;
+  h.appendChild(a); h.appendChild(document.createTextNode(' \u2192 ')); h.appendChild(b); tip.appendChild(h);
+  var tb = document.createElement('table'); tb.style.borderCollapse = 'collapse'; tip.appendChild(tb);
+  var tr = tb.insertRow(); tcell(tr, 'Switches', '#8A9BB0'); tcell(tr, fmt(cl.v), '#FFFFFF', true);
+  [['up', '\u2191 Upgrades', CONFIG.upColor], ['down', '\u2193 Downgrades', CONFIG.downColor], ['unk', '? Unknown', CONFIG.unkColor]].forEach(function(x) {
+    if (!cl[x[0]]) return;
+    tr = tb.insertRow(); tcell(tr, x[1], x[2]); tcell(tr, fmt(cl[x[0]]), x[2], true);
+  });
+  var pairs = cl.pairs.filter(function(q) { return q.from || q.to; }).sort(function(p, q) { return q.v - p.v; });
+  if (pairs.length) {
+    var sec = document.createElement('div'); sec.style.cssText = 'margin:6px 0 2px;color:#8A9BB0;font-size:10px;letter-spacing:0.8px;text-transform:uppercase;'; sec.textContent = 'Options'; tip.appendChild(sec);
+    var t2 = document.createElement('table'); t2.style.borderCollapse = 'collapse'; tip.appendChild(t2);
+    pairs.slice(0, CONFIG.tipMax).forEach(function(q) {
+      var r = t2.insertRow(), col = q.kind === 'up' ? CONFIG.upColor : q.kind === 'down' ? CONFIG.downColor : '#DEDEDE';
+      tcell(r, (q.kind === 'up' ? '\u2191 ' : q.kind === 'down' ? '\u2193 ' : q.kind ? '? ' : '') + q.from + ' \u2192 ' + q.to, col); tcell(r, fmt(q.v), '#FFFFFF');
+    });
+    if (pairs.length > CONFIG.tipMax) { var r2 = t2.insertRow(); tcell(r2, '\u2026 ' + (pairs.length - CONFIG.tipMax) + ' more', '#8A9BB0'); tcell(r2, ''); }
+  }
+  tip.style.display = 'block';
+}
+function moveTip(e) {
+  var tw = tip.offsetWidth, th = tip.offsetHeight, x = e.clientX + 14, ty = e.clientY - th / 2;
+  if (x + tw > window.innerWidth - 4) x = e.clientX - tw - 14;
+  tip.style.left = Math.max(4, x) + 'px';
+  tip.style.top = Math.max(4, Math.min(window.innerHeight - th - 4, ty)) + 'px';
+}
+return function() {
+  if (tip.parentNode) tip.parentNode.removeChild(tip);
+  if (card.parentNode) card.parentNode.removeChild(card);
+};
+}  // end mount()
+
+/* ── Load data, re-load when the source grid re-renders (page selector / filter change) ── */
+var destroy = null, lastSig = null;
+function load() {
+  var data = readData(), sig = JSON.stringify(data);
+  if (sig === lastSig) return;
+  lastSig = sig;
+  if (destroy) destroy();
+  destroy = mount(data);
+}
+load();
+if (window.mstrmojo) mstrGridWatch(load, 'sm-card-' + uid);
+})();
+</script>
+</body>
+</html>

@@ -6950,4 +6950,436 @@ if (window.mstrmojo) mstrGridWatch(load, 'gt-card-' + uid, true);
   }
 },
 
+// ══════════════════════════════════════════════════════════════
+// 22. SWITCH MATRIX
+// ══════════════════════════════════════════════════════════════
+{
+  id: 'switch-matrix',
+  name: 'Switch Matrix',
+  hasPreview: true,
+  description: 'Matrix of switches between partners (rows = from, columns = to), colored by a threshold scale. On the diagonal (same partner, another option) it also counts upgrades, downgrades and unknown changes. Data from a grid on the page (page selectors work); only the newest period is shown.',
+  effectDescription: 'Reads a grid with one row per period + source partner + sink partner (+ source / sink option and their levels) and one metric (switches). Only the newest period in the grid is used (periods are never added up). Each cell shows the number of switches from the row partner to the column partner, "—" when there were none. In the diagonal (same partner, a different option) the cell also shows how many of them were upgrades ↑, downgrades ↓ and unknown ?; that is decided by the option levels (columns computed in SQL: higher sink level = upgrade; level -1 or equal levels = unknown). A switch from or to "No option selected" is an ordinary cell. Hover shows the option pairs behind a cell. Preview uses made-up data.',
+  groups: [
+    { name: 'Basic', open: true, fields: [
+      { key: 'title',          label: 'Title (empty = none)',             type: 'text',    default: 'Switch matrix · from (rows) → to (columns)' },
+      { key: 'titleSuffix',    label: 'Text after the title; [[Period]] = the period shown, empty = none', type: 'text', default: '[[Period]]' },
+      { key: 'helpId',         label: 'Help Overlay ID (leave empty to skip)', type: 'text', default: '' },
+    ]},
+    { name: 'Grid data', open: true, fields: [
+      { key: 'gridName',       label: 'Grid: title (aria-label)',         type: 'text',    default: 'DS Option Switches' },
+      { key: 'periodColumn',   label: 'Period column (header name; the newest period is used; empty = use all rows)', type: 'text', default: 'Period Label' },
+      { key: 'sourceColumn',   label: 'Source partner column (header name)', type: 'text', default: 'source_partner' },
+      { key: 'sinkColumn',     label: 'Sink partner column (header name)', type: 'text',   default: 'sink_partner' },
+      { key: 'metricColumn',   label: 'Metric column (header name; empty = first metric)', type: 'text', default: 'switches' },
+      { key: 'totalLabel',     label: 'Total row text (these rows are skipped)', type: 'text', default: 'Total' },
+      { key: 'gridHide',       label: 'Grid: hide it (stays on the page as data source)', type: 'boolean', default: false },
+    ]},
+    { name: 'Option levels (upgrade / downgrade)', open: true, fields: [
+      { key: 'sourceLevelColumn',  label: 'Source level column (header name; 1 = lowest, -1 = unknown; empty = no up / down)', type: 'text', default: 'source_level' },
+      { key: 'sinkLevelColumn',    label: 'Sink level column (header name)', type: 'text',  default: 'sink_level' },
+      { key: 'sourceOptionColumn', label: 'Source option column (header name; hover only, empty = none)', type: 'text', default: 'source_option' },
+      { key: 'sinkOptionColumn',   label: 'Sink option column (header name; hover only, empty = none)', type: 'text', default: 'sink_option' },
+      { key: 'upColor',        label: 'Upgrade color',                    type: 'color',   default: '#5FD08A' },
+      { key: 'downColor',      label: 'Downgrade color',                  type: 'color',   default: '#FF7A6B' },
+      { key: 'unkColor',       label: 'Unknown change color',             type: 'color',   default: '#C9C9C9' },
+    ]},
+    { name: 'Partners (rows and columns, in this order)', open: true, fields: [
+      { key: 'p1Name',         label: 'Partner 1 — text in the grid', type: 'text',   default: 'Netflix' },
+      { key: 'p1Label',        label: 'Partner 1 — label shown (empty = same)', type: 'text', default: '' },
+      { key: 'p1Color',        label: 'Partner 1 — color',           type: 'color',   default: '#FF8C2B' },
+      { key: 'p2Name',         label: 'Partner 2 — text in the grid', type: 'text',   default: 'Disney+' },
+      { key: 'p2Label',        label: 'Partner 2 — label shown (empty = same)', type: 'text', default: '' },
+      { key: 'p2Color',        label: 'Partner 2 — color',           type: 'color',   default: '#8B8BFF' },
+      { key: 'p3Name',         label: 'Partner 3 — text in the grid', type: 'text',   default: 'HBO Max' },
+      { key: 'p3Label',        label: 'Partner 3 — label shown (empty = same)', type: 'text', default: '' },
+      { key: 'p3Color',        label: 'Partner 3 — color',           type: 'color',   default: '#DAD52B' },
+      { key: 'p4Name',         label: 'Partner 4 — text in the grid', type: 'text',   default: 'No option selected' },
+      { key: 'p4Label',        label: 'Partner 4 — label shown (empty = same)', type: 'text', default: 'No option' },
+      { key: 'p4Color',        label: 'Partner 4 — color',           type: 'color',   default: '#8F8F8F' },
+      { key: 'p5Name',         label: 'Partner 5 — text in the grid', type: 'text',   default: '' },
+      { key: 'p5Label',        label: 'Partner 5 — label shown (empty = same)', type: 'text', default: '' },
+      { key: 'p5Color',        label: 'Partner 5 — color',           type: 'color',   default: '#24DBC9' },
+      { key: 'otherColors',    label: 'Colors of partners not listed above, ";"-separated', type: 'text', default: '#3FA9D0; #9A8FC4; #4CAF7A; #C9796B' },
+      { key: 'noneName',       label: 'Partner meaning "no option" (its own diagonal cell is a dot: nobody switches from nothing to nothing)', type: 'text', default: 'No option selected' },
+    ]},
+    { name: 'Colour scale', open: true, fields: [
+      { key: 'thresholds',     label: 'Thresholds, ";"-separated ascending (a cell gets the next color at each one)', type: 'text', default: '1; 5; 10; 25; 50; 100' },
+      { key: 'lowColor',       label: 'Color of the lowest step',         type: 'color',   default: '#1F4F4B' },
+      { key: 'highColor',      label: 'Color of the highest step',        type: 'color',   default: '#24DBC9' },
+      { key: 'zeroBg',         label: 'Cell with no switches',            type: 'color',   default: '#243030' },
+      { key: 'noneBg',         label: 'Diagonal cell that cannot happen', type: 'color',   default: '#161616' },
+      { key: 'emptyText',      label: 'Text in a cell with no switches',  type: 'text',    default: '—' },
+      { key: 'legendShow',     label: 'Show legend under the matrix',     type: 'boolean', default: true },
+      { key: 'legendLow',      label: 'Legend: left text',                type: 'text',    default: 'Fewer' },
+      { key: 'legendHigh',     label: 'Legend: right text',               type: 'text',    default: 'More switches · threshold colour scale' },
+      { key: 'summaryShow',    label: 'Show the sum of upgrades / downgrades / unknown (same partner) in the legend row', type: 'boolean', default: true },
+    ]},
+    { name: 'Layout', open: false, fields: [
+      { key: 'titleFontSize',  label: 'Title font size (px)',             type: 'number',  default: 13, min: 8, max: 24 },
+      { key: 'headerFontSize', label: 'Partner label font size (px)',     type: 'number',  default: 13, min: 8, max: 24 },
+      { key: 'valueFontSize',  label: 'Number font size (px)',            type: 'number',  default: 22, min: 10, max: 48 },
+      { key: 'detailFontSize', label: 'Up / down font size (px)',         type: 'number',  default: 12, min: 8, max: 24 },
+      { key: 'cellGap',        label: 'Gap between cells (px)',           type: 'number',  default: 6, min: 0, max: 20 },
+      { key: 'cellRadius',     label: 'Cell corner radius (px)',          type: 'number',  default: 5, min: 0, max: 20 },
+    ]},
+    { name: 'Hover summary', open: false, fields: [
+      { key: 'tipShow',        label: 'Show a summary when the mouse is over a cell', type: 'boolean', default: true },
+      { key: 'tipMax',         label: 'Option pairs listed at most',      type: 'number',  default: 8, min: 3, max: 30 },
+    ]},
+    { name: 'Card', open: false, fields: [
+      { key: 'titleColor',     label: 'Title color',                      type: 'color',   default: '#CFCFCF' },
+      { key: 'suffixColor',    label: 'Text after the title: color',      type: 'color',   default: '#24DBC9' },
+      { key: 'legendColor',    label: 'Legend text color',                type: 'color',   default: '#9A9A9A' },
+      { key: 'bgColor',        label: 'Background',                       type: 'color',   default: '#1C1C1C' },
+      { key: 'bgTransparent',  label: 'Transparent background',           type: 'boolean', default: false },
+      { key: 'borderShow',     label: 'Show border',                      type: 'boolean', default: true },
+      { key: 'borderColor',    label: 'Border color',                     type: 'color',   default: '#2E2E2E' },
+    ]},
+  ],
+  mstrVars: [],
+  generateCode(c, v) {
+    var J = JSON.stringify;
+    var partners = [1, 2, 3, 4, 5].map(function(i) { return `  { name: ${J(c['p' + i + 'Name'])}, label: ${J(c['p' + i + 'Label'])}, color: ${J(c['p' + i + 'Color'])} }`; }).join(',\n');
+    return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style id="style-INSTANCE">
+/* ═══════════════════════════════════════════════════════════════
+   SWITCH MATRIX — MicroStrategy HTML Container
+   Styles are scoped via INSTANCE placeholder (replaced at runtime).
+   ═══════════════════════════════════════════════════════════════ */
+.sm-card-INSTANCE { position:absolute; top:5px; left:5px; right:5px; bottom:5px; box-sizing:border-box; border-radius:8px; padding:14px 18px 12px; display:flex; flex-direction:column; overflow:hidden; font-family:Tahoma, Arial, sans-serif; }
+.sm-title-INSTANCE { flex-shrink:0; margin-bottom:10px; letter-spacing:1.6px; text-transform:uppercase; font-weight:bold; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.sm-body-INSTANCE { position:relative; flex:1; min-height:0; display:grid; }
+.sm-h-INSTANCE { display:flex; align-items:center; letter-spacing:1.4px; text-transform:uppercase; font-weight:bold; white-space:nowrap; min-width:0; }
+.sm-hc-INSTANCE { justify-content:center; padding-bottom:4px; }
+.sm-hr-INSTANCE { padding-right:14px; }
+.sm-cell-INSTANCE { display:flex; flex-direction:column; align-items:center; justify-content:center; min-width:0; min-height:0; overflow:hidden; }
+.sm-num-INSTANCE { font-weight:bold; line-height:1.1; }
+.sm-det-INSTANCE { display:flex; gap:8px; margin-top:4px; padding:1px 8px; border-radius:9px; background:rgba(0,0,0,0.42); font-weight:bold; line-height:1.4; white-space:nowrap; }
+.sm-legend-INSTANCE { display:flex; align-items:center; gap:10px; flex-shrink:0; margin-top:10px; white-space:nowrap; }
+.sm-scale-INSTANCE { display:flex; width:240px; max-width:35%; height:12px; flex-shrink:0; }
+.sm-sum-INSTANCE { margin-left:auto; display:flex; gap:14px; }
+.sm-empty-INSTANCE { position:absolute; top:0; left:0; right:0; bottom:0; display:flex; align-items:center; justify-content:center; font-size:12px; color:#8F8F8F; text-align:center; padding:0 20px; }
+.sm-tip-INSTANCE { position:fixed; z-index:99999; background:#151E2B; border:1px solid rgba(74,158,191,0.3); border-radius:5px; padding:7px 10px; font-family:Tahoma, Arial, sans-serif; font-size:11px; line-height:1.5; color:#DEDEDE; white-space:nowrap; pointer-events:none; display:none; }
+.sm-tip-INSTANCE td { padding:0 0 0 12px; text-align:right; }
+.sm-tip-INSTANCE td:first-child { padding:0; text-align:left; }
+</style>
+</head>
+<body>
+<!-- Data come from the grid named in CONFIG.gridName: period, source partner, sink partner, (options and levels), one metric. -->
+<div id="sm-root-INSTANCE"></div>
+<script>
+(function() {
+/* ═══════════════════════════════════════════════════════════════
+   CONFIGURATION — edit values below
+   ═══════════════════════════════════════════════════════════════ */
+var CONFIG = {
+  gridName:           ${J(c.gridName)},           // grid title (aria-label)
+  periodColumn:       ${J(c.periodColumn)},       // header name, '' = all rows; only the newest period is used
+  sourceColumn:       ${J(c.sourceColumn)},       // header name
+  sinkColumn:         ${J(c.sinkColumn)},         // header name
+  metricColumn:       ${J(c.metricColumn)},       // header name, '' = first metric
+  totalLabel:         ${J(c.totalLabel)},         // rows with this text are skipped
+  gridHide:           ${c.gridHide},
+  sourceLevelColumn:  ${J(c.sourceLevelColumn)},  // option level (1 = lowest, -1 = unknown), '' = no up / down
+  sinkLevelColumn:    ${J(c.sinkLevelColumn)},
+  sourceOptionColumn: ${J(c.sourceOptionColumn)}, // for the hover summary, '' = none
+  sinkOptionColumn:   ${J(c.sinkOptionColumn)},
+  upColor:            ${J(c.upColor)},
+  downColor:          ${J(c.downColor)},
+  unkColor:           ${J(c.unkColor)},
+  otherColors:        ${J(c.otherColors)},
+  noneName:           ${J(c.noneName)},           // partner "No option selected"
+  thresholds:         ${J(c.thresholds)},         // ";"-separated, ascending
+  lowColor:           ${J(c.lowColor)},
+  highColor:          ${J(c.highColor)},
+  zeroBg:             ${J(c.zeroBg)},
+  noneBg:             ${J(c.noneBg)},
+  emptyText:          ${J(c.emptyText)},
+  legendShow:         ${c.legendShow},
+  legendLow:          ${J(c.legendLow)},
+  legendHigh:         ${J(c.legendHigh)},
+  summaryShow:        ${c.summaryShow},
+  title:              ${J(c.title)},
+  titleSuffix:        ${J(c.titleSuffix)},        // [[Period]] = the period shown
+  titleFontSize:      ${c.titleFontSize},
+  headerFontSize:     ${c.headerFontSize},
+  valueFontSize:      ${c.valueFontSize},
+  detailFontSize:     ${c.detailFontSize},
+  cellGap:            ${c.cellGap},
+  cellRadius:         ${c.cellRadius},
+  tipShow:            ${c.tipShow},
+  tipMax:             ${c.tipMax},
+  titleColor:         ${J(c.titleColor)},
+  suffixColor:        ${J(c.suffixColor)},
+  legendColor:        ${J(c.legendColor)},
+  bgColor:            ${c.bgTransparent ? "'transparent'" : J(c.bgColor)},
+  borderShow:         ${c.borderShow},
+  borderColor:        ${J(c.borderColor)},
+  partners: [   // rows and columns in this order; name = text in the grid
+${partners}
+  ],
+};
+/* ═══════════════════════════════════════════════════════════════ */
+var uid = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+var styleEl = document.getElementById('style-INSTANCE');
+if (styleEl) { styleEl.id = 'style-' + uid; styleEl.textContent = styleEl.textContent.split('INSTANCE').join(uid); }
+var rootEl = document.getElementById('sm-root-INSTANCE');
+if (rootEl) rootEl.id = 'sm-root-' + uid;
+
+${GRID_JS}
+${PERIOD_JS}
+/* ── Data ─────────────────────────────────────────────────────── */
+${NUM_JS}
+function parseNum(s) {
+  s = String(s).split(' ').join('').split(String.fromCharCode(160)).join('').split('%').join('');
+  s = numNorm(s);
+  return /^[-+]?([0-9]+([.][0-9]*)?|[.][0-9]+)$/.test(s) ? parseFloat(s) : NaN;
+}
+function norm(s) { return String(s).trim().toLowerCase(); }
+function list(s) { return String(s).split(';').map(function(x) { return x.trim(); }).filter(Boolean); }
+var THR = list(CONFIG.thresholds).map(parseFloat).filter(function(x) { return !isNaN(x); }).sort(function(a, b) { return a - b; });
+if (!THR.length) THR = [1];
+/* configurator preview (no grid there): made-up switches in the newest period */
+function previewRows() {
+  var out = [];
+  function add(s, k, so, ko, sl, kl, v) { out.push({ p: '2026-12-14', s: s, k: k, so: so, ko: ko, sl: sl, kl: kl, v: v }); }
+  add('Netflix', 'Netflix', 'NETFLIX STANDARD M.W. BY TELEK. (INKL)S+', 'NETFLIX STANDARD UPGRADE S+ BY TELEKOM', 1, 2, 2);
+  add('Netflix', 'Netflix', 'NETFLIX STANDARD M.W. BY TELEK. (INKL)S+', 'NETFLIX PREMIUM UPGRADE S+ BY TELEKOM', 1, 3, 3);
+  add('Netflix', 'Netflix', 'NETFLIX PREMIUM UPGRADE S+ BY TELEKOM', 'NETFLIX STANDARD UPGRADE S+ BY TELEKOM', 3, 2, 1);
+  add('Netflix', 'Disney+', 'NETFLIX STANDARD M.W. BY TELEK. (INKL)S+', 'DISNEY+ STANDARD M.W. BY TELEK. (INKL)S+', 1, 1, 4);
+  add('Disney+', 'Netflix', 'DISNEY+ STANDARD M.W. BY TELEK. (INKL)S+', 'NETFLIX STANDARD M.W. BY TELEK. (INKL)S+', 1, 1, 12);
+  add('Disney+', 'Disney+', 'DISNEY+ STANDARD M.W. BY TELEK. (INKL)S+', 'DISNEY+ STANDARD UPGRADES+ BY TELEKOM', 1, 2, 6);
+  add('Disney+', 'HBO Max', 'DISNEY+ STANDARD M.W. BY TELEK. (INKL)S+', 'HBO MAX BASIS M.W. BY TELEKOM (INKL.)S+', 1, 1, 27);
+  add('HBO Max', 'HBO Max', 'HBO MAX BASIS M.W. BY TELEKOM (INKL.)S+', 'HBO MAX STANDARD UPGRADE S+ BY TELEKOM', 1, 2, 9);
+  add('HBO Max', 'HBO Max', 'HBO MAX STANDARD UPGRADE S+ BY TELEKOM', 'HBO MAX BASIS M.W. BY TELEKOM (INKL.)S+', 2, 1, 4);
+  add('HBO Max', 'Disney+', 'HBO MAX BASIS M.W. BY TELEKOM (INKL.)S+', 'DISNEY+ STANDARD M.W. BY TELEK. (INKL)S+', 1, 1, 3);
+  add('No option selected', 'Netflix', 'N/A', 'NETFLIX STANDARD M.W. BY TELEK. (INKL)S+', 0, 1, 74);
+  add('No option selected', 'Netflix', 'N/A', 'NETFLIX STANDARD UPGRADE S+ BY TELEKOM', 0, 2, 12);
+  add('No option selected', 'Disney+', 'N/A', 'DISNEY+ STANDARD M.W. BY TELEK. (INKL)S+', 0, 1, 37);
+  add('No option selected', 'HBO Max', 'N/A', 'HBO MAX BASIS M.W. BY TELEKOM (INKL.)S+', 0, 1, 18);
+  add('Netflix', 'No option selected', 'NETFLIX STANDARD M.W. BY TELEK. (INKL)S+', 'N/A', 1, 0, 8);
+  add('Disney+', 'No option selected', 'DISNEY+ STANDARD M.W. BY TELEK. (INKL)S+', 'N/A', 1, 0, 3);
+  return out;
+}
+/* level of an option: a number; anything else = unknown (-1) */
+function lvl(s) { var x = parseNum(s == null ? '' : s); return isNaN(x) ? -1 : x; }
+/* returns { period, partners: [{ name, label, color, none }], cells[i][j] = { v, up, down, unk, pairs }, sum: { up, down, unk }, warn } */
+function readData() {
+  var g = mstrGridRead(CONFIG.gridName, true, CONFIG.gridHide), raw = [], warn = '';
+  function fail(w) { return { period: '', partners: [], cells: [], sum: { up: 0, down: 0, unk: 0 }, warn: w }; }
+  if (!g) {
+    if (window.mstrmojo) return fail('Grid "' + CONFIG.gridName + '" not found on this page \\u2014 check its title');
+    raw = previewRows();
+  } else if (!g.rows.length) return fail(g.warn);
+  else {
+    var ac = g.attrCols;
+    var col = function(name) { return name ? mstrGridCol(ac, name) : -1; };
+    var pc = col(CONFIG.periodColumn), sc = col(CONFIG.sourceColumn), kc = col(CONFIG.sinkColumn);
+    var slc = col(CONFIG.sourceLevelColumn), klc = col(CONFIG.sinkLevelColumn), soc = col(CONFIG.sourceOptionColumn), koc = col(CONFIG.sinkOptionColumn);
+    var mc = CONFIG.metricColumn ? mstrGridCol(g.cols, CONFIG.metricColumn) : 0;
+    var miss = [];
+    if (CONFIG.periodColumn && pc < 0) miss.push(CONFIG.periodColumn);
+    if (sc < 0) miss.push(CONFIG.sourceColumn || 'source partner column');
+    if (kc < 0) miss.push(CONFIG.sinkColumn || 'sink partner column');
+    if (mc < 0) miss.push(CONFIG.metricColumn);
+    if (miss.length) return fail('Not in grid "' + CONFIG.gridName + '": ' + miss.join(', ') + ' (has: ' + ac.concat(g.cols).join(', ') + ')');
+    if ((CONFIG.sourceLevelColumn && slc < 0) || (CONFIG.sinkLevelColumn && klc < 0)) warn = 'Level column not in the grid \\u2014 upgrades and downgrades are counted as unknown';
+    var tot = norm(CONFIG.totalLabel), bad = 0;
+    g.rows.forEach(function(r) {
+      var p = pc >= 0 ? r.attrs[pc] || '' : '', s = r.attrs[sc] || '', t = r.attrs[kc] || '';
+      if (!s || !t || (tot && (norm(p) === tot || norm(s) === tot || norm(t) === tot))) return;
+      var x = parseNum(r.vals[mc]);
+      if (isNaN(x) || x < 0) { bad++; x = 0; }
+      raw.push({ p: p, s: s, k: t, so: soc >= 0 ? r.attrs[soc] || '' : '', ko: koc >= 0 ? r.attrs[koc] || '' : '', sl: slc >= 0 ? lvl(r.attrs[slc]) : -1, kl: klc >= 0 ? lvl(r.attrs[klc]) : -1, v: x });
+    });
+    if (bad) warn = (warn ? warn + '; ' : '') + bad + ' value(s) are not positive numbers \\u2014 counted as 0';
+  }
+  /* only the newest period: by time when every label is a known period, otherwise the last one in the grid */
+  var labels = [], seen = {};
+  raw.forEach(function(r) { if (!seen['_' + r.p]) { seen['_' + r.p] = 1; labels.push(r.p); } });
+  var period = labels.length ? labels[labels.length - 1] : '';
+  var ps = labels.map(function(l) { return { l: l, p: periodParse(l) }; });
+  if (ps.length && ps.every(function(x) { return x.p && x.p.kind === ps[0].p.kind; })) period = ps.sort(function(a, b) { return a.p.no - b.p.no; })[ps.length - 1].l;
+  if (labels.length > 1) raw = raw.filter(function(r) { return r.p === period; });
+  /* listed partners first, then the others in grid order */
+  var plist = [], at = {};
+  CONFIG.partners.forEach(function(s) { if (s.name && at['_' + norm(s.name)] === undefined) { at['_' + norm(s.name)] = plist.length; plist.push({ name: s.name, label: s.label || s.name, color: s.color }); } });
+  var extra = list(CONFIG.otherColors), nx = 0;
+  if (!extra.length) extra = ['#7F8C9B'];
+  function idx(name) {
+    var key = '_' + norm(name);
+    if (at[key] === undefined) { at[key] = plist.length; plist.push({ name: name, label: name, color: extra[nx++ % extra.length] }); }
+    return at[key];
+  }
+  raw.forEach(function(r) { r.si = idx(r.s); r.ki = idx(r.k); });
+  var n = plist.length, cells = [], sum = { up: 0, down: 0, unk: 0 }, i, j;
+  for (i = 0; i < n; i++) { cells[i] = []; for (j = 0; j < n; j++) cells[i][j] = { v: 0, up: 0, down: 0, unk: 0, pairs: [] }; }
+  raw.forEach(function(r) {
+    var cl = cells[r.si][r.ki], kind = '';
+    cl.v += r.v;
+    if (r.si === r.ki) {
+      /* same partner, another option: higher sink level = upgrade; unknown / equal level / same option = unknown change */
+      kind = r.sl > 0 && r.kl > 0 && r.kl !== r.sl && norm(r.so) !== norm(r.ko) ? (r.kl > r.sl ? 'up' : 'down') : 'unk';
+      cl[kind] += r.v; sum[kind] += r.v;
+    }
+    cl.pairs.push({ from: r.so, to: r.ko, v: r.v, kind: kind });
+  });
+  var none = norm(CONFIG.noneName);
+  var partners = plist.map(function(p) { p.none = !!none && norm(p.name) === none; return p; });
+  return { period: period, partners: partners, cells: cells, sum: sum, warn: warn };
+}
+
+function mount(data) {
+var P = data.partners, n = P.length;
+/* ── Colors ───────────────────────────────────────────────────── */
+function rgb(h) { h = String(h).replace('#', ''); if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2]; return [parseInt(h.slice(0, 2), 16) || 0, parseInt(h.slice(2, 4), 16) || 0, parseInt(h.slice(4, 6), 16) || 0]; }
+function mix(a, b, f) { var x = rgb(a), y = rgb(b); return [0, 1, 2].map(function(q) { return Math.round(x[q] + (y[q] - x[q]) * f); }); }
+function css(a) { return 'rgb(' + a.join(',') + ')'; }
+function lum(a) { return 0.299 * a[0] + 0.587 * a[1] + 0.114 * a[2]; }
+/* step of a value: number of thresholds reached; 0 = below the first one */
+function step(v) { var s = 0; THR.forEach(function(t) { if (v >= t) s++; }); return s; }
+function stepRgb(s) { return mix(CONFIG.lowColor, CONFIG.highColor, THR.length ? s / THR.length : 1); }
+function fmt(x) { return x.toLocaleString('en-US'); }
+
+/* ── DOM ──────────────────────────────────────────────────────── */
+function div(cls, parent, tag) { var e = document.createElement(tag || 'div'); e.className = cls + '-' + uid; if (parent) parent.appendChild(e); return e; }
+var card = div('sm-card');
+card.style.background = CONFIG.bgColor;
+card.style.border = CONFIG.borderShow ? '1px solid ' + CONFIG.borderColor : 'none';
+${c.helpId ? `card.setAttribute('data-help-id', ${J(c.helpId)});` : ''}
+var suffix = CONFIG.titleSuffix.split('[[Period]]').join(data.period).trim();
+if (CONFIG.title || suffix) {
+  var title = div('sm-title', card); title.style.fontSize = CONFIG.titleFontSize + 'px'; title.style.color = CONFIG.titleColor;
+  title.textContent = CONFIG.title;
+  if (suffix) { var sf = document.createElement('span'); sf.style.color = CONFIG.suffixColor; sf.textContent = (CONFIG.title ? ' \\u00B7 ' : '') + suffix; title.appendChild(sf); }
+}
+var body = div('sm-body', card);
+var tip = div('sm-tip', document.body);
+function hideTip() { tip.style.display = 'none'; }
+
+if (n) {
+  body.style.gridTemplateColumns = 'max-content repeat(' + n + ', minmax(0, 1fr))';
+  body.style.gridTemplateRows = 'auto repeat(' + n + ', minmax(0, 1fr))';
+  body.style.gap = CONFIG.cellGap + 'px';
+  div('sm-h', body);   // top-left corner
+  P.forEach(function(p) { var h = div('sm-h', body); h.className += ' sm-hc-' + uid; h.style.color = p.color; h.style.fontSize = CONFIG.headerFontSize + 'px'; h.textContent = p.label; });
+  P.forEach(function(rp, i) {
+    var h = div('sm-h', body); h.className += ' sm-hr-' + uid; h.style.color = rp.color; h.style.fontSize = CONFIG.headerFontSize + 'px'; h.textContent = rp.label;
+    P.forEach(function(cp, j) {
+      var cl = data.cells[i][j], el = div('sm-cell', body), bg, fg;
+      el.style.borderRadius = CONFIG.cellRadius + 'px';
+      if (i === j && rp.none && !cl.v) {   // nothing to switch to — a dot
+        el.style.background = CONFIG.noneBg;
+        var dot = document.createElement('div'); dot.style.cssText = 'width:4px;height:4px;border-radius:50%;background:#5A5A5A;'; el.appendChild(dot);
+        return;
+      }
+      if (!cl.v) {
+        el.style.background = CONFIG.zeroBg;
+        var em = div('sm-num', el); em.style.fontSize = CONFIG.valueFontSize + 'px'; em.style.color = 'rgba(255,255,255,0.55)'; em.textContent = CONFIG.emptyText;
+      } else {
+        bg = stepRgb(step(cl.v)); fg = lum(bg) > 150 ? '#10201F' : '#FFFFFF';
+        el.style.background = css(bg);
+        var nm = div('sm-num', el); nm.style.fontSize = CONFIG.valueFontSize + 'px'; nm.style.color = fg; nm.textContent = fmt(cl.v);
+        if (i === j && (cl.up || cl.down || cl.unk)) {
+          var d = div('sm-det', el); d.style.fontSize = CONFIG.detailFontSize + 'px';
+          [['up', '\\u2191', CONFIG.upColor], ['down', '\\u2193', CONFIG.downColor], ['unk', '?', CONFIG.unkColor]].forEach(function(x) {
+            if (!cl[x[0]]) return;
+            var s = document.createElement('span'); s.style.color = x[2]; s.textContent = x[1] + ' ' + fmt(cl[x[0]]); d.appendChild(s);
+          });
+        }
+      }
+      if (CONFIG.tipShow && cl.v) {
+        el.addEventListener('mousemove', function(e) { fillTip(rp, cp, cl); moveTip(e); });
+        el.addEventListener('mouseleave', hideTip);
+      }
+    });
+  });
+} else { var empty = div('sm-empty', body); empty.textContent = data.warn || 'No data'; }
+
+/* ── Legend ───────────────────────────────────────────────────── */
+if (CONFIG.legendShow && n) {
+  var lg = div('sm-legend', card); lg.style.fontSize = '12px'; lg.style.color = CONFIG.legendColor;
+  if (CONFIG.legendLow) lg.appendChild(document.createTextNode(CONFIG.legendLow));
+  var sc = div('sm-scale', lg);
+  for (var s = 0; s <= THR.length; s++) {
+    var seg = document.createElement('div'); seg.style.cssText = 'flex:1;background:' + css(stepRgb(s)) + ';';
+    seg.title = s === 0 ? '< ' + THR[0] : '\\u2265 ' + THR[s - 1];
+    sc.appendChild(seg);
+  }
+  if (CONFIG.legendHigh) lg.appendChild(document.createTextNode(CONFIG.legendHigh));
+  if (CONFIG.summaryShow && (data.sum.up || data.sum.down || data.sum.unk)) {
+    var sm = div('sm-sum', lg);
+    [['\\u2191 upgrades', data.sum.up, CONFIG.upColor], ['\\u2193 downgrades', data.sum.down, CONFIG.downColor], ['? unknown', data.sum.unk, CONFIG.unkColor]].forEach(function(x) {
+      var t = document.createElement('span'); t.style.color = x[2]; t.textContent = x[0] + ' ' + fmt(x[1]); t.title = 'Same partner, another option'; sm.appendChild(t);
+    });
+  }
+}
+
+if (data.warn) {
+  var warnEl = document.createElement('div'); warnEl.textContent = '\\u26A0'; warnEl.title = data.warn;
+  warnEl.style.cssText = 'position:absolute;top:4px;right:6px;font-size:12px;line-height:1;color:#E5A04B;cursor:help;opacity:0.85;';
+  card.appendChild(warnEl);
+  if (window.console) console.warn('[Switch Matrix] ' + data.warn);
+}
+rootEl.appendChild(card);
+
+/* ── Hover ────────────────────────────────────────────────────── */
+function tcell(tr, str, color, bold) { var td = document.createElement('td'); td.textContent = str; if (color) td.style.color = color; if (bold) td.style.fontWeight = 'bold'; tr.appendChild(td); return td; }
+function fillTip(rp, cp, cl) {
+  tip.textContent = '';
+  var h = document.createElement('div'); h.style.cssText = 'font-weight:bold;color:#FFFFFF;margin-bottom:3px;';
+  var a = document.createElement('span'); a.style.color = rp.color; a.textContent = rp.label;
+  var b = document.createElement('span'); b.style.color = cp.color; b.textContent = cp.label;
+  h.appendChild(a); h.appendChild(document.createTextNode(' \\u2192 ')); h.appendChild(b); tip.appendChild(h);
+  var tb = document.createElement('table'); tb.style.borderCollapse = 'collapse'; tip.appendChild(tb);
+  var tr = tb.insertRow(); tcell(tr, 'Switches', '#8A9BB0'); tcell(tr, fmt(cl.v), '#FFFFFF', true);
+  [['up', '\\u2191 Upgrades', CONFIG.upColor], ['down', '\\u2193 Downgrades', CONFIG.downColor], ['unk', '? Unknown', CONFIG.unkColor]].forEach(function(x) {
+    if (!cl[x[0]]) return;
+    tr = tb.insertRow(); tcell(tr, x[1], x[2]); tcell(tr, fmt(cl[x[0]]), x[2], true);
+  });
+  var pairs = cl.pairs.filter(function(q) { return q.from || q.to; }).sort(function(p, q) { return q.v - p.v; });
+  if (pairs.length) {
+    var sec = document.createElement('div'); sec.style.cssText = 'margin:6px 0 2px;color:#8A9BB0;font-size:10px;letter-spacing:0.8px;text-transform:uppercase;'; sec.textContent = 'Options'; tip.appendChild(sec);
+    var t2 = document.createElement('table'); t2.style.borderCollapse = 'collapse'; tip.appendChild(t2);
+    pairs.slice(0, CONFIG.tipMax).forEach(function(q) {
+      var r = t2.insertRow(), col = q.kind === 'up' ? CONFIG.upColor : q.kind === 'down' ? CONFIG.downColor : '#DEDEDE';
+      tcell(r, (q.kind === 'up' ? '\\u2191 ' : q.kind === 'down' ? '\\u2193 ' : q.kind ? '? ' : '') + q.from + ' \\u2192 ' + q.to, col); tcell(r, fmt(q.v), '#FFFFFF');
+    });
+    if (pairs.length > CONFIG.tipMax) { var r2 = t2.insertRow(); tcell(r2, '\\u2026 ' + (pairs.length - CONFIG.tipMax) + ' more', '#8A9BB0'); tcell(r2, ''); }
+  }
+  tip.style.display = 'block';
+}
+function moveTip(e) {
+  var tw = tip.offsetWidth, th = tip.offsetHeight, x = e.clientX + 14, ty = e.clientY - th / 2;
+  if (x + tw > window.innerWidth - 4) x = e.clientX - tw - 14;
+  tip.style.left = Math.max(4, x) + 'px';
+  tip.style.top = Math.max(4, Math.min(window.innerHeight - th - 4, ty)) + 'px';
+}
+return function() {
+  if (tip.parentNode) tip.parentNode.removeChild(tip);
+  if (card.parentNode) card.parentNode.removeChild(card);
+};
+}  // end mount()
+
+/* ── Load data, re-load when the source grid re-renders (page selector / filter change) ── */
+var destroy = null, lastSig = null;
+function load() {
+  var data = readData(), sig = JSON.stringify(data);
+  if (sig === lastSig) return;
+  lastSig = sig;
+  if (destroy) destroy();
+  destroy = mount(data);
+}
+load();
+if (window.mstrmojo) mstrGridWatch(load, 'sm-card-' + uid);
+})();
+<\/script>
+</body>
+</html>`;
+  }
+},
+
 ]; // end ELEMENTS
