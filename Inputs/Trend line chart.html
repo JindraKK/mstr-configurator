@@ -238,7 +238,7 @@ function mstrGridLoad(box) {
   st.runs = st.runs.filter(function(t) { return now - t < 60000; });
   if (st.runs.length >= 6) return;                          // safety brake: the grid keeps re-rendering
   st.runs.push(now); st.busy = true;
-  var home = sc.scrollTop, before = count(), sig = '', since = now, nudged = now, bottom = 0, touched = false, aim = null, aimAt = 0, best = 0, bestAt = now, pass = 1, visits = 0;
+  var home = sc.scrollTop, before = count(), sig = '', since = now, nudged = now, bottom = 0, touched = false, aim = null, aimAt = 0, best = 0, bestAt = now, pass = 1, visits = 0, waits = [];
   /* the event is also sent by hand: browsers delay or skip it when the page is not being painted */
   function go(y) { sc.scrollTop = y; sc.dispatchEvent(new Event('scroll')); }
   function touch() { touched = true; }
@@ -247,6 +247,7 @@ function mstrGridLoad(box) {
     box.removeEventListener('wheel', touch); box.removeEventListener('mousedown', touch);
     var full = count();
     box.mstrLoadStats = 'rows ' + before + ' -> ' + full + ' in ' + ((Date.now() - now) / 1000).toFixed(1) + ' s, ' + visits + ' block visits, ' + pass + ' pass(es)' + (touched ? ', stopped by the user' : '');
+    if (waits.length) { var ws = waits.slice().sort(function(a, b) { return a - b; }), bk = [0, 0, 0, 0, 0]; ws.forEach(function(w) { bk[w < 1000 ? 0 : w < 2000 ? 1 : w < 4000 ? 2 : w < 8000 ? 3 : 4]++; }); box.mstrLoadStats += '; wait per block: median ' + (ws[ws.length >> 1] / 1000).toFixed(1) + ' s, max ' + (ws[ws.length - 1] / 1000).toFixed(1) + ' s, blocks <1 s: ' + bk[0] + ', 1-2 s: ' + bk[1] + ', 2-4 s: ' + bk[2] + ', 4-8 s: ' + bk[3] + ', >8 s: ' + bk[4]; }
     if (restore && !touched && sc.isConnected) go(home);
     setTimeout(function() {
       /* a grid that drops the rows again on the way back stays scrolled to the end */
@@ -266,7 +267,7 @@ function mstrGridLoad(box) {
     if (miss.length < best || !best) { best = miss.length; bestAt = t; }
     if (gap && t - bestAt < 60000) {                          // gives up when blocks stop arriving
       var y = sc.scrollTop + gap.getBoundingClientRect().top - sc.getBoundingClientRect().top + (pass - 1) * 200;   // a retry rests elsewhere in the block
-      if (gap !== aim) { aim = gap; aimAt = nudged = t; visits++; go(y); }
+      if (gap !== aim) { if (aim && !aim.isConnected) waits.push(t - aimAt); aim = gap; aimAt = nudged = t; visits++; go(y); }
       else if (t - aimAt > 10000) gap.mstrSkip = key;         // this one does not come → the others first
       else if (t - nudged > 2000) { nudged = t; go(y + 20); go(y); }
       since = t; bottom = 0;
