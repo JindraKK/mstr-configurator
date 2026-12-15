@@ -95,7 +95,7 @@ function mstrGridLoad(box) {
   st.runs = st.runs.filter(function(t) { return now - t < 60000; });
   if (st.runs.length >= 6) return;                          // safety brake: the grid keeps re-rendering
   st.runs.push(now); st.busy = true;
-  var home = sc.scrollTop, before = count(), sig = '', since = now, nudged = now, bottom = 0, touched = false, aim = null, aimAt = 0, best = 0, bestAt = now, pass = 1;
+  var home = sc.scrollTop, before = count(), sig = '', since = now, nudged = now, bottom = 0, touched = false, aim = null, aimAt = 0, best = 0, bestAt = now, pass = 1, visits = 0;
   /* the event is also sent by hand: browsers delay or skip it when the page is not being painted */
   function go(y) { sc.scrollTop = y; sc.dispatchEvent(new Event('scroll')); }
   function touch() { touched = true; }
@@ -103,6 +103,7 @@ function mstrGridLoad(box) {
   function finish(restore) {
     box.removeEventListener('wheel', touch); box.removeEventListener('mousedown', touch);
     var full = count();
+    box.mstrLoadStats = 'rows ' + before + ' -> ' + full + ' in ' + ((Date.now() - now) / 1000).toFixed(1) + ' s, ' + visits + ' block visits, ' + pass + ' pass(es)' + (touched ? ', stopped by the user' : '');
     if (restore && !touched && sc.isConnected) go(home);
     setTimeout(function() {
       /* a grid that drops the rows again on the way back stays scrolled to the end */
@@ -122,7 +123,7 @@ function mstrGridLoad(box) {
     if (miss.length < best || !best) { best = miss.length; bestAt = t; }
     if (gap && t - bestAt < 60000) {                          // gives up when blocks stop arriving
       var y = sc.scrollTop + gap.getBoundingClientRect().top - sc.getBoundingClientRect().top + (pass - 1) * 200;   // a retry rests elsewhere in the block
-      if (gap !== aim) { aim = gap; aimAt = nudged = t; go(y); }
+      if (gap !== aim) { aim = gap; aimAt = nudged = t; visits++; go(y); }
       else if (t - aimAt > 10000) gap.mstrSkip = key;         // this one does not come → the others first
       else if (t - nudged > 2000) { nudged = t; go(y + 20); go(y); }
       since = t; bottom = 0;
@@ -211,12 +212,15 @@ function mstrGridBadge(ownClass) {
 function mstrGridWatch(fn, ownClass, ownBadge) {
   if (!ownBadge) mstrGridBadge(ownClass);   // ownBadge = the element shows its own loading state
   if (!window.MutationObserver) return;
-  var timer = 0;
+  var timer = 0, last = 0;
+  function run() { timer = 0; last = Date.now(); fn(); }
   new MutationObserver(function(muts) {
     for (var q = 0; q < muts.length; q++) {
       var tg = muts[q].target; if (tg.nodeType !== 1) tg = tg.parentNode;
       if (!tg || !tg.closest || tg.closest('.' + ownClass) || !tg.closest('.mstrmojo-VIBox')) continue;
-      clearTimeout(timer); timer = setTimeout(fn, 250); return;
+      /* while a grid is being loaded it changes all the time: read it every 2 s (not after every change), reading and drawing thousands of rows would slow the loading itself */
+      if (mstrGridUsed.some(function(b) { return b.mstrLoadState && b.mstrLoadState.busy; })) { if (!timer) timer = setTimeout(run, Math.max(250, 2000 - (Date.now() - last))); return; }
+      clearTimeout(timer); timer = setTimeout(run, 250); return;
     }
   }).observe(document.body, { childList: true, subtree: true, characterData: true });
 }`;
@@ -264,6 +268,27 @@ function periodFill(rawX, cols, missing) {
     ox.push(rawX[i]); oc.forEach(function(c, q) { if (cols[q].length) c.push(cols[q][i]); });
   });
   return { rawX: ox, cols: oc, warn: '' };
+}`;
+
+/* Shared today helper — needs PERIOD_JS. Injected into the charts that can open centered on today and into Grid Table. No backslashes. */
+var TODAY_JS = `/* ── Today ───────────────────────────────────────────────────────
+   Running number (the kind periodParse uses) of the period that contains today; index of that period (or the nearest) in a list of labels. */
+function periodNow(kind) {
+  var d = new Date(), D = 86400000, y = d.getFullYear(), mo = d.getMonth(), days = Math.floor(Date.UTC(y, mo, d.getDate()) / D);
+  return kind === 'd' ? days : kind === 'w' ? Math.floor((days - 4) / 7) : kind === 'm' ? y * 12 + mo : kind === 'q' ? y * 4 + Math.floor(mo / 3) : y;
+}
+/* -1 = the labels are not periods of one kind */
+function periodTodayIndex(labels) {
+  var kind = '', best = -1, bd = Infinity, now = 0;
+  for (var i = 0; i < labels.length; i++) {
+    var p = periodParse(String(labels[i]).trim());
+    if (!p) continue;
+    if (!kind) { kind = p.kind; now = periodNow(kind); }
+    if (p.kind !== kind) return -1;
+    var dist = Math.abs(p.no - now);
+    if (dist < bd) { bd = dist; best = i; }
+  }
+  return best;
 }`;
 
 var ELEMENTS = [
@@ -2428,7 +2453,7 @@ ${GRID_JS}
     ]},
     { name: 'Scrolling', open: true, fields: [
       { key: 'scrollEnable',    label: 'Allow scrolling (off = always fit all data into the box)', type: 'boolean', default: true },
-      { key: 'startPosition',   label: 'Initial position',           type: 'select',  default: 'right', options: [{v:'right',l:'Right — latest data'},{v:'left',l:'Left — oldest data'}] },
+      { key: 'startPosition',   label: 'Initial position',           type: 'select',  default: 'right', options: [{v:'right',l:'Right — latest data'},{v:'left',l:'Left — oldest data'},{v:'today',l:'Centered on today (day / week / month by the labels)'}] },
       { key: 'visiblePoints',   label: 'Points visible at once',     type: 'number',  default: 14, min: 3, max: 200 },
       { key: 'minPointSpacing', label: 'Min. spacing between points (px)', type: 'number', default: 28, min: 6, max: 200 },
       { key: 'wheelScroll',     label: 'Mouse wheel scrolls horizontally', type: 'boolean', default: true },
@@ -2580,7 +2605,7 @@ var CONFIG = {
   valueFormat:     ${JSON.stringify(c.valueFormat)},   // 'compact' | 'full' | 'percent' (value without a % sign = ratio, x100)
   decimals:        ${c.decimals},
   scrollEnable:    ${c.scrollEnable},                  // false = always fit all data, never a scrollbar
-  startPosition:   ${JSON.stringify(c.startPosition)}, // 'right' = open on latest data
+  startPosition:   ${JSON.stringify(c.startPosition)}, // 'right' = open on latest data, 'left' = oldest, 'today' = today in the middle
   visiblePoints:   ${c.visiblePoints},
   minPointSpacing: ${c.minPointSpacing},
   wheelScroll:     ${c.wheelScroll},
@@ -2645,6 +2670,7 @@ function grab(id) { return ((document.getElementById(id + '-' + uid) || {}).text
 function readConcat() { return { rawX: grab('mstr-data-x').map(function(s) { return s.trim(); }), rawY: grab('mstr-data-y'), warn: '' }; }
 ${GRID_JS}
 ${PERIOD_JS}
+${TODAY_JS}
 function readGrid() {
   var g = mstrGridRead(CONFIG.gridName, CONFIG.gridEmptyZero, CONFIG.gridHide);
   if (!g) {
@@ -2827,7 +2853,8 @@ function linePath(p) {
 function niceStep(range, count) { var raw = range / count, p = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10)), f = raw / p; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p; }
 
 /* ── Scroll state ─────────────────────────────────────────────── */
-var stickEnd = CONFIG.startPosition !== 'left';
+var todayIdx = CONFIG.startPosition === 'today' ? periodTodayIndex(labels) : -1, todayDone = false;   // 'today': the period that contains today in the middle
+var stickEnd = CONFIG.startPosition !== 'left' && todayIdx < 0;
 function atEnd() { return scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 2; }
 function updateEdges() {
   var end = atEnd();
@@ -3043,7 +3070,8 @@ function render() {
   });
   hit.addEventListener('mouseleave', function() { cross.setAttribute('opacity', 0); hDot.setAttribute('opacity', 0); bars.forEach(function(bEl) { bEl.setAttribute('opacity', 1); }); hideTip(); });
 
-  if (stickEnd) scrollToEnd(); else scroller.scrollLeft = prevRatio * (scroller.scrollWidth - scroller.clientWidth);
+  if (todayIdx >= 0 && !todayDone) { todayDone = true; scroller.scrollLeft = Math.max(0, X(todayIdx) - (padL + scroller.clientWidth) / 2); }
+  else if (stickEnd) scrollToEnd(); else scroller.scrollLeft = prevRatio * (scroller.scrollWidth - scroller.clientWidth);
   updateEdges();
 }
 
@@ -3148,7 +3176,7 @@ if (CONFIG.dataSource === 'grid') mstrGridWatch(load, 'tlc-card-' + uid);
       { key: 'helpId',          label: 'Help Overlay ID (leave empty to skip)', type: 'text', default: '' },
     ]},
     { name: 'Scrolling', open: true, fields: [
-      { key: 'startPosition',   label: 'Initial position',           type: 'select',  default: 'right', options: [{v:'right',l:'Right — latest data'},{v:'left',l:'Left — oldest data'}] },
+      { key: 'startPosition',   label: 'Initial position',           type: 'select',  default: 'right', options: [{v:'right',l:'Right — latest data'},{v:'left',l:'Left — oldest data'},{v:'today',l:'Centered on today (day / week / month by the labels)'}] },
       { key: 'visiblePoints',   label: 'Points visible at once',     type: 'number',  default: 14, min: 3, max: 200 },
       { key: 'minPointSpacing', label: 'Min. spacing between points (px)', type: 'number', default: 28, min: 6, max: 200 },
       { key: 'wheelScroll',     label: 'Mouse wheel scrolls horizontally', type: 'boolean', default: true },
@@ -3306,7 +3334,7 @@ var CONFIG = {
   separator:       ${JSON.stringify(c.separator)},
   valueFormat:     ${JSON.stringify(c.valueFormat)},   // 'compact' | 'full'
   decimals:        ${c.decimals},
-  startPosition:   ${JSON.stringify(c.startPosition)}, // 'right' = open on latest data
+  startPosition:   ${JSON.stringify(c.startPosition)}, // 'right' = open on latest data, 'left' = oldest, 'today' = today in the middle
   visiblePoints:   ${c.visiblePoints},
   minPointSpacing: ${c.minPointSpacing},
   wheelScroll:     ${c.wheelScroll},
@@ -3366,6 +3394,8 @@ var SVGNS = 'http://www.w3.org/2000/svg';
 
 /* ── Data ─────────────────────────────────────────────────────── */
 ${NUM_JS}
+${PERIOD_JS}
+${TODAY_JS}
 function parseNum(s) {
   s = s.split(' ').join('').split(String.fromCharCode(160)).join('');
   s = numNorm(s);
@@ -3527,7 +3557,8 @@ function linePath(p) {
 function niceStep(range, count) { var raw = range / count, p = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10)), f = raw / p; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p; }
 
 /* ── Scroll state ─────────────────────────────────────────────── */
-var stickEnd = CONFIG.startPosition !== 'left';
+var todayIdx = CONFIG.startPosition === 'today' ? periodTodayIndex(labels) : -1, todayDone = false;   // 'today': the period that contains today in the middle
+var stickEnd = CONFIG.startPosition !== 'left' && todayIdx < 0;
 function atEnd() { return scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 2; }
 function updateEdges() {
   var end = atEnd();
@@ -3728,7 +3759,8 @@ function render() {
   });
   hit.addEventListener('mouseleave', function() { cross.setAttribute('opacity', 0); hDots.forEach(function(h) { h.setAttribute('opacity', 0); }); hideTip(); });
 
-  if (stickEnd) scrollToEnd(); else scroller.scrollLeft = prevRatio * (scroller.scrollWidth - scroller.clientWidth);
+  if (todayIdx >= 0 && !todayDone) { todayDone = true; scroller.scrollLeft = Math.max(0, X(todayIdx) - (padL + scroller.clientWidth) / 2); }
+  else if (stickEnd) scrollToEnd(); else scroller.scrollLeft = prevRatio * (scroller.scrollWidth - scroller.clientWidth);
   updateEdges();
 }
 
@@ -4516,7 +4548,7 @@ if (CONFIG.dataSource === 'grid') mstrGridWatch(load, 'kpb-card-' + uid);
     ]},
     { name: 'Scrolling', open: true, fields: [
       { key: 'scrollEnable',    label: 'Allow scrolling (off = always fit all data into the box)', type: 'boolean', default: true },
-      { key: 'startPosition',   label: 'Initial position',           type: 'select',  default: 'right', options: [{v:'right',l:'Right — latest data'},{v:'left',l:'Left — oldest data'}] },
+      { key: 'startPosition',   label: 'Initial position',           type: 'select',  default: 'right', options: [{v:'right',l:'Right — latest data'},{v:'left',l:'Left — oldest data'},{v:'today',l:'Centered on today (day / week / month by the labels)'}] },
       { key: 'visiblePoints',   label: 'Points visible at once',     type: 'number',  default: 14, min: 3, max: 200 },
       { key: 'minPointSpacing', label: 'Min. spacing between points (px)', type: 'number', default: 28, min: 6, max: 200 },
       { key: 'wheelScroll',     label: 'Mouse wheel scrolls horizontally', type: 'boolean', default: true },
@@ -4686,7 +4718,7 @@ var CONFIG = {
   valueFormat:     ${JSON.stringify(c.valueFormat)},   // 'compact' | 'full'
   decimals:        ${c.decimals},
   scrollEnable:    ${c.scrollEnable},                  // false = always fit all data, never a scrollbar
-  startPosition:   ${JSON.stringify(c.startPosition)}, // 'right' = open on latest data
+  startPosition:   ${JSON.stringify(c.startPosition)}, // 'right' = open on latest data, 'left' = oldest, 'today' = today in the middle
   visiblePoints:   ${c.visiblePoints},
   minPointSpacing: ${c.minPointSpacing},
   wheelScroll:     ${c.wheelScroll},
@@ -4763,6 +4795,7 @@ function readConcat() {
 }
 ${GRID_JS}
 ${PERIOD_JS}
+${TODAY_JS}
 function readGrid() {
   var g = mstrGridRead(CONFIG.gridName, CONFIG.gridEmptyZero, CONFIG.gridHide);
   if (!g) {
@@ -4935,7 +4968,8 @@ function linePath(p) {
 function niceStep(range, count) { var raw = range / count, p = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10)), f = raw / p; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p; }
 
 /* ── Scroll state ─────────────────────────────────────────────── */
-var stickEnd = CONFIG.startPosition !== 'left';
+var todayIdx = CONFIG.startPosition === 'today' ? periodTodayIndex(labels) : -1, todayDone = false;   // 'today': the period that contains today in the middle
+var stickEnd = CONFIG.startPosition !== 'left' && todayIdx < 0;
 function atEnd() { return scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 2; }
 function updateEdges() {
   var end = atEnd();
@@ -5125,7 +5159,8 @@ function render() {
   });
   hit.addEventListener('mouseleave', function() { cross.setAttribute('opacity', 0); hDots.forEach(function(h) { h.setAttribute('opacity', 0); }); hideTip(); });
 
-  if (stickEnd) scrollToEnd(); else scroller.scrollLeft = prevRatio * (scroller.scrollWidth - scroller.clientWidth);
+  if (todayIdx >= 0 && !todayDone) { todayDone = true; scroller.scrollLeft = Math.max(0, X(todayIdx) - (padL + scroller.clientWidth) / 2); }
+  else if (stickEnd) scrollToEnd(); else scroller.scrollLeft = prevRatio * (scroller.scrollWidth - scroller.clientWidth);
   updateEdges();
 }
 
@@ -5935,6 +5970,13 @@ if (window.mstrmojo) mstrGridWatch(load, 'ssc-card-' + uid);
       { key: 'headerColor',    label: 'Header text color',                 type: 'color',   default: '#FFFFFF' },
       { key: 'headerBg',       label: 'Header background',                 type: 'color',   default: '#1C1C1C' },
     ]},
+    { name: 'Sorting & position', open: false, fields: [
+      { key: 'sortShow',       label: 'Click a column header to sort',     type: 'boolean', default: true },
+      { key: 'sortColumn',     label: 'Sorted by default: column (header name; empty = as the grid is)', type: 'text', default: 'Period Label' },
+      { key: 'sortDir',        label: 'Default sort order',                type: 'select',  default: 'desc', options: [{v:'desc',l:'Descending (newest first)'},{v:'asc',l:'Ascending'}] },
+      { key: 'todayCenter',    label: 'After loading, scroll so that today is in the middle', type: 'boolean', default: true },
+      { key: 'todayColumn',    label: 'Today: column with the periods (header name; days, weeks, months, quarters or years)', type: 'text', default: 'Period Label' },
+    ]},
     { name: 'Rows', open: false, fields: [
       { key: 'fontSize',       label: 'Font size (px)',                    type: 'number',  default: 12, min: 8, max: 20 },
       { key: 'rowHeight',      label: 'Row height (px)',                   type: 'number',  default: 34, min: 18, max: 60 },
@@ -6005,6 +6047,9 @@ if (window.mstrmojo) mstrGridWatch(load, 'ssc-card-' + uid);
 .gt-tbl-INSTANCE { border-collapse:separate; border-spacing:0; min-width:100%; }
 .gt-tbl-INSTANCE th { position:sticky; top:0; z-index:2; font-weight:bold; text-align:left; padding:9px 14px 8px; white-space:nowrap; vertical-align:bottom; }
 .gt-tbl-INSTANCE th.gt-r-INSTANCE { text-align:right; }
+.gt-sort-INSTANCE { cursor:pointer; user-select:none; }
+.gt-sort-INSTANCE:hover { filter:brightness(1.3); }
+.gt-arr-INSTANCE { margin-left:5px; font-size:0.75em; opacity:0.9; }
 .gt-tbl-INSTANCE td { padding:0 14px; white-space:nowrap; vertical-align:middle; }
 .gt-tbl-INSTANCE td.gt-grp-INSTANCE { vertical-align:top; }
 .gt-stick-INSTANCE { position:sticky; }
@@ -6051,6 +6096,11 @@ var CONFIG = {
   gridHide:      ${c.gridHide},         // hide the source grid (it stays on the page)
   totalLabel:    ${J(c.totalLabel)},    // text of Total rows, ";"-separated
   totalOnce:     ${J(c.totalOnce || '')},    // attributes, ";"-separated: of their Total rows only the highest level is shown
+  sortShow:      ${c.sortShow},         // click a header to sort
+  sortColumn:    ${J(c.sortColumn)},    // default sort: header name, '' = as the grid is
+  sortDir:       ${J(c.sortDir)},       // 'desc' | 'asc'
+  todayCenter:   ${c.todayCenter},      // after loading scroll to today
+  todayColumn:   ${J(c.todayColumn)},   // column with the periods
   headerRows:    ${c.headerRows},       // 0 = detect
   attrCols:      ${c.attrCols},         // 0 = detect
   title:         ${J(c.title)},
@@ -6107,6 +6157,8 @@ var rootEl = document.getElementById('gt-root-INSTANCE');
 if (rootEl) rootEl.id = 'gt-root-' + uid;
 
 ${GRID_JS}
+${PERIOD_JS}
+${TODAY_JS}
 /* ── Helpers ──────────────────────────────────────────────────── */
 function norm(s) { return String(s).replace(/\\s+/g, ' ').trim().toLowerCase(); }
 function list(s) { return String(s).split(';').map(function(x) { return x.trim(); }).filter(Boolean); }
@@ -6118,7 +6170,7 @@ function parseNum(s) {
 }
 function numLike(t) { return t === '' || t === '-' || !isNaN(parseNum(t)); }
 /* diagnostics (CONFIG.debugShow): text shown in a panel in the card */
-var DBG = { grid: [], sel: [], selFind: [], clicks: [] };
+var DBG = { grid: [], sel: [], selFind: [], clicks: [], pos: [] };
 function desc(e) {
   if (!e || !e.tagName) return String(e);
   var cl = typeof e.className === 'string' ? e.className : (e.getAttribute('class') || '');
@@ -6253,7 +6305,7 @@ function readGrid() {
   if (!tbl || tbl.rows.length < 2) return { g: null, warn: 'Grid "' + CONFIG.gridName + '" has no rows' };
   var gd = null; try { gd = mstrGridModel(box); } catch (e) {}
   var g = parse(tbl, gd && gd.gsi);
-  DBG.grid = ['grid box: ' + desc(box), 'tables in box: ' + box.querySelectorAll('table').length + ', data table: ' + desc(tbl) + ', model: ' + (gd ? 'yes, gsi keys ' + (gd.gsi ? Object.keys(gd.gsi).join(',') : '-') : 'no')].concat(Array.prototype.map.call(box.querySelectorAll('.mstrmojo-scrollNode'), function(s) { return 'scroll node: visible ' + s.clientHeight + ', content ' + s.scrollHeight + ', position ' + s.scrollTop; }), g.info);
+  DBG.grid = ['grid box: ' + desc(box), 'last load by scrolling: ' + (box.mstrLoadStats || 'none yet'), 'tables in box: ' + box.querySelectorAll('table').length + ', data table: ' + desc(tbl) + ', model: ' + (gd ? 'yes, gsi keys ' + (gd.gsi ? Object.keys(gd.gsi).join(',') : '-') : 'no')].concat(Array.prototype.map.call(box.querySelectorAll('.mstrmojo-scrollNode'), function(s) { return 'scroll node: visible ' + s.clientHeight + ', content ' + s.scrollHeight + ', position ' + s.scrollTop; }), g.info);
   return { g: g, warn: !g.A ? 'Could not tell attribute columns from value columns \\u2014 set "Attribute columns" in the configuration' : g.blank ? g.blank + ' empty rows of the source grid left out \\u2014 check that no data is missing' + g.where.slice(0, 12).map(function(x) { return String.fromCharCode(10) + '• ' + x; }).join('') : '' };
 }
 
@@ -6280,14 +6332,99 @@ function showState() {
   loadEl.style.display = loading ? '' : 'none';
   if (loading) loadTxt.textContent = 'Loading data\\u2026' + (M ? ' ' + (M.m.length - M.H) + ' rows' : '');
   warnEl.style.display = warnText && !loading ? '' : 'none'; warnEl.title = warnText;
+  if (!loading && wantCenter && tblEl) { centerToday(); showDbg(); }
 }
 if (window.mstrmojo) var stateTimer = setInterval(function() { if (document.body.contains(card)) showState(); else clearInterval(stateTimer); }, 300);
 
+/* ── Sorting ──────────────────────────────────────────────────────
+   The rows form a tree (Total row = head of its group, the groups below it). Sorting reorders the siblings of ONE level
+   (attribute column) or of EVERY level (value column, by the value of the group's Total row); the groups stay together. */
+var sortSt = null;   // the user's choice: { c, name, dir } (dir 1 = ascending); null = default
+function colName(m, H, q) { return H ? norm(m[H - 1][q].t) : ''; }
+function defSort(m, H, W) {
+  var n = norm(CONFIG.sortColumn || ''); if (!n || !H) return null;
+  for (var q = 0; q < W; q++) if (colName(m, H, q) === n) return { c: q, dir: CONFIG.sortDir === 'asc' ? 1 : -1 };
+  return null;
+}
+function activeSort(m, H, W) {
+  if (sortSt) {
+    var q = sortSt.c < W && colName(m, H, sortSt.c) === sortSt.name ? sortSt.c : -1;
+    for (var k = 0; k < W && q < 0; k++) if (colName(m, H, k) === sortSt.name) q = k;
+    if (q >= 0) return { c: q, dir: sortSt.dir };
+  }
+  return defSort(m, H, W);
+}
+function sortOrder(m, lvl, H, N, A, sp) {   // new order of the body rows (indexes into m)
+  var attr = sp.c < A;
+  function cmpTxt(a, b) { return String(a).localeCompare(String(b), undefined, { numeric: true }); }
+  function cmpNum(a, b) { return isNaN(a) ? (isNaN(b) ? 0 : 1) : isNaN(b) ? -1 : (a - b) * sp.dir; }   // empty values always last
+  function segVal(sg, level) {
+    var row = sg.rows[0];
+    for (var q = 0; q < sg.rows.length; q++) if (lvl[sg.rows[q]] === level + 1) { row = sg.rows[q]; break; }
+    return parseNum(m[row][sp.c].t);
+  }
+  function walk(rows, level) {
+    if (level >= A || rows.length < 2 || (attr && level > sp.c)) return rows;
+    var heads = [], segs = [], idx = {}, headFirst = lvl[rows[0]] === level;
+    rows.forEach(function(i) {
+      if (lvl[i] === level) { heads.push(i); return; }
+      var v = m[i][level].t, sg = idx['k' + v];
+      if (!sg) { sg = idx['k' + v] = { v: v, rows: [], q: segs.length }; segs.push(sg); }
+      sg.rows.push(i);
+    });
+    if (!attr || level === sp.c) {
+      segs.forEach(function(sg) { sg.k = attr ? sg.v : segVal(sg, level); });
+      segs.sort(function(a, b) { return (attr ? cmpTxt(a.k, b.k) * sp.dir : cmpNum(a.k, b.k)) || a.q - b.q; });
+    }
+    var body = []; segs.forEach(function(sg) { body = body.concat(walk(sg.rows, level + 1)); });
+    return headFirst ? heads.concat(body) : body.concat(heads);
+  }
+  var all = []; for (var r = H; r < N; r++) all.push(r);
+  return walk(all, 0);
+}
+function sortBy(c) {
+  var M = tblEl && tblEl.model; if (!M || !curG) return;
+  var cur = M.sort, first = c < M.A ? 1 : -1, def = M.def;
+  if (cur && cur.c === c) sortSt = def && def.c === c ? { c: c, name: colName(M.m, M.H, c), dir: -cur.dir } : cur.dir === first ? { c: c, name: colName(M.m, M.H, c), dir: -first } : null;   // second click reverses, a third goes back to the default
+  else sortSt = { c: c, name: colName(M.m, M.H, c), dir: first };
+  tipHide();
+  render(curG);
+  touchedSc = false; wantCenter = true;
+  if (!isLoading() && !centerToday()) scroll.scrollTop = 0;
+}
+
+/* ── Today: the period that contains today (or the nearest one) in the middle of the table ── */
+var wantCenter = false, touchedSc = false;
+function isLoading() { return !!(gridBox && gridBox.mstrLoadState && gridBox.mstrLoadState.busy); }
+function centerToday() {
+  wantCenter = false;
+  var M = tblEl && tblEl.model; if (!M || !CONFIG.todayCenter) return false;
+  var m = M.m, H = M.H, nm = norm(CONFIG.todayColumn || ''), pc = -1, r, c;
+  if (!nm || !H) return false;
+  for (c = 0; c < M.A && pc < 0; c++) if (colName(m, H, c) === nm) pc = c;
+  if (pc < 0) { DBG.pos = ['today: "' + CONFIG.todayColumn + '" is not an attribute column of the grid']; return false; }
+  if (M.sort && M.sort.c !== pc) { DBG.pos = ['today: not used, the table is sorted by another column']; return false; }
+  var labs = [], at = [];
+  for (r = H; r < m.length; r++) { var tx = m[r][pc].t; if (tx && !TOTALS[norm(tx)]) { labs.push(tx); at.push(r); } }
+  var k = periodTodayIndex(labs);
+  if (k < 0) { DBG.pos = ['today: the values of "' + CONFIG.todayColumn + '" are not periods (' + labs.slice(0, 3).join(', ') + ')']; return false; }
+  var lab = labs[k], a = at[k], b = a;
+  while (a > H && m[a - 1][pc].t === lab) a--;
+  while (b < m.length - 1 && m[b + 1][pc].t === lab) b++;
+  var rows = tblEl.tBodies[0].rows, ra = rows[a - H], rb = rows[b - H]; if (!ra || !rb) return false;
+  var hh = tblEl.tHead ? tblEl.tHead.offsetHeight : 0, top = ra.offsetTop, blockH = rb.offsetTop + rb.offsetHeight - top, view = scroll.clientHeight - hh;
+  scroll.scrollTop = Math.max(0, top - hh - Math.max(0, (view - blockH) / 2));
+  DBG.pos = ['today: ' + new Date().toDateString() + ' -> "' + lab + '" (table rows ' + a + '-' + b + ' of ' + m.length + ')'];
+  return true;
+}
+['wheel', 'mousedown', 'touchstart'].forEach(function(ev) { scroll.addEventListener(ev, function() { touchedSc = true; wantCenter = false; }, { passive: true }); });
+
 /* ── Table ────────────────────────────────────────────────────── */
-var tblEl = null;
+var tblEl = null, curG = null;
 function render(g) {
   var m = g.m, W = g.W, A = g.A, H = g.H, N = m.length, r, c;
   var tbl = document.createElement('table'); tbl.className = 'gt-tbl-' + uid;
+  var curSort = activeSort(m, H, W), defaultSort = defSort(m, H, W);
   var line = '2px solid ' + CONFIG.lineColor, rl = '1px solid ' + CONFIG.rowLineColor, rh = CONFIG.rowHeight;
   /* frozen label columns: cells of the attribute columns stick to the left edge (left offsets set in layout());
      they need a solid background so the numbers scrolling under them do not show through */
@@ -6309,6 +6446,11 @@ function render(g) {
       var rs = Math.min(o.rs, H - r); if (rs > 1) { th.rowSpan = rs; th.style.verticalAlign = 'top'; } if (o.cs > 1) th.colSpan = o.cs;
       if (c >= A) th.className = 'gt-r-' + uid; else fz(th, c, o.cs);
       if (CONFIG.headerLine === 'all' || (CONFIG.headerLine === 'last' && r + rs === H)) th.style.borderBottom = line;
+      if (CONFIG.sortShow && o.cs === 1 && r + rs === H) {   // the lowest header cell of a column sorts it
+        th.classList.add('gt-sort-' + uid); th.title = 'Click to sort';
+        if (curSort && curSort.c === c) { var ar = div('gt-arr', th, 'span'); ar.textContent = curSort.dir > 0 ? '\\u25B2' : '\\u25BC'; }
+        th.addEventListener('click', (function(cc) { return function(e) { e.stopPropagation(); sortBy(cc); }; })(c));
+      }
     }
   }
   /* body: Total level = first attribute column that says "Total" (A = detail row) */
@@ -6337,8 +6479,13 @@ function render(g) {
     var L = A;
     for (c = 0; c < A; c++) if (TOTALS[norm(m[r][c].t)]) { L = c; break; }
     lvl[r] = L;
-    if (L < A && key[path(r, L)] === undefined) key[path(r, L)] = r;
   }
+  if (curSort && curSort.c < W) {   // reorder the rows (the source grid's own matrix stays as it is)
+    var order = sortOrder(m, lvl, H, N, A, curSort), m2 = m.slice(0, H), l2 = [];
+    order.forEach(function(i, k) { m2.push(m[i]); l2[H + k] = lvl[i]; });
+    m = m2; lvl = l2;
+  }
+  for (r = H; r < N; r++) if (lvl[r] < A && key[path(r, lvl[r])] === undefined) key[path(r, lvl[r])] = r;
   /* nearest Total: the deepest Total row of the same group, above or below */
   for (r = H; r < N; r++) {
     parent[r] = -1;
@@ -6416,7 +6563,7 @@ function render(g) {
   }
   if (tblEl && tblEl.parentNode) tblEl.parentNode.removeChild(tblEl);
   tblEl = tbl; tblEl.stickies = stickies; tblEl.frozen = frozen;
-  tblEl.model = { m: m, A: A, H: H, W: W, lvl: lvl, parent: parent, metric: metric, ratio: ratio };
+  tblEl.model = { m: m, A: A, H: H, W: W, lvl: lvl, parent: parent, metric: metric, ratio: ratio, sort: curSort, def: defaultSort };
   scroll.appendChild(tbl);
   layout();
 }
@@ -6752,7 +6899,7 @@ if (CONFIG.debugShow) {
 function showDbg(warn) {
   if (!dbgTa) return;
   dbgTa.value = ['== GRID TABLE ' + new Date().toLocaleTimeString() + ' | mstrmojo: ' + !!window.mstrmojo + (warn ? ' | WARNING: ' + warn : '')]
-    .concat(['== GRID'], DBG.grid, ['== SELECTOR'], DBG.sel, ['== CHIP CLICKS'], DBG.clicks.slice(-12)).join('\\n');
+    .concat(['== GRID'], DBG.grid, ['== SORT / TODAY', 'sort: ' + (tblEl && tblEl.model && tblEl.model.sort ? 'column ' + tblEl.model.sort.c + ' ' + (tblEl.model.sort.dir > 0 ? 'ascending' : 'descending') : 'none')], DBG.pos, ['== SELECTOR'], DBG.sel, ['== CHIP CLICKS'], DBG.clicks.slice(-12)).join('\\n');
 }
 
 /* ── Load, re-load when the source grid re-renders (page selector / chip / filter change) ── */
@@ -6764,7 +6911,8 @@ function load() {
   setWarn(res.warn || chipWarn);
   showDbg(res.warn || chipWarn);
   if (sig === lastSig) return;
-  lastSig = sig;
+  lastSig = sig; curG = g;
+  if (!touchedSc) wantCenter = true;   // new data: today in the middle once everything is loaded (not when the user has scrolled)
   if (pending) { pending = null; clearTimeout(waitTimer); }
   var st = scroll.scrollTop, sl = scroll.scrollLeft;
   if (emptyEl) { scroll.removeChild(emptyEl); emptyEl = null; }
@@ -6774,6 +6922,7 @@ function load() {
     tblEl = null; emptyEl = div('gt-empty', scroll); emptyEl.textContent = res.warn || 'No data';
   }
   scroll.scrollTop = st; scroll.scrollLeft = sl;
+  if (wantCenter && !isLoading()) { centerToday(); showDbg(); }
 }
 if (window.ResizeObserver) new ResizeObserver(function() { requestAnimationFrame(layout); }).observe(scroll);
 load();

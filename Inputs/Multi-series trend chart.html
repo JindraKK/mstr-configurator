@@ -86,7 +86,7 @@ var CONFIG = {
   valueFormat:     "compact",   // 'compact' | 'full'
   decimals:        2,
   scrollEnable:    true,                  // false = always fit all data, never a scrollbar
-  startPosition:   "right", // 'right' = open on latest data
+  startPosition:   "right", // 'right' = open on latest data, 'left' = oldest, 'today' = today in the middle
   visiblePoints:   14,
   minPointSpacing: 28,
   wheelScroll:     true,
@@ -249,7 +249,7 @@ function mstrGridLoad(box) {
   st.runs = st.runs.filter(function(t) { return now - t < 60000; });
   if (st.runs.length >= 6) return;                          // safety brake: the grid keeps re-rendering
   st.runs.push(now); st.busy = true;
-  var home = sc.scrollTop, before = count(), sig = '', since = now, nudged = now, bottom = 0, touched = false, aim = null, aimAt = 0, best = 0, bestAt = now, pass = 1;
+  var home = sc.scrollTop, before = count(), sig = '', since = now, nudged = now, bottom = 0, touched = false, aim = null, aimAt = 0, best = 0, bestAt = now, pass = 1, visits = 0;
   /* the event is also sent by hand: browsers delay or skip it when the page is not being painted */
   function go(y) { sc.scrollTop = y; sc.dispatchEvent(new Event('scroll')); }
   function touch() { touched = true; }
@@ -257,6 +257,7 @@ function mstrGridLoad(box) {
   function finish(restore) {
     box.removeEventListener('wheel', touch); box.removeEventListener('mousedown', touch);
     var full = count();
+    box.mstrLoadStats = 'rows ' + before + ' -> ' + full + ' in ' + ((Date.now() - now) / 1000).toFixed(1) + ' s, ' + visits + ' block visits, ' + pass + ' pass(es)' + (touched ? ', stopped by the user' : '');
     if (restore && !touched && sc.isConnected) go(home);
     setTimeout(function() {
       /* a grid that drops the rows again on the way back stays scrolled to the end */
@@ -276,7 +277,7 @@ function mstrGridLoad(box) {
     if (miss.length < best || !best) { best = miss.length; bestAt = t; }
     if (gap && t - bestAt < 60000) {                          // gives up when blocks stop arriving
       var y = sc.scrollTop + gap.getBoundingClientRect().top - sc.getBoundingClientRect().top + (pass - 1) * 200;   // a retry rests elsewhere in the block
-      if (gap !== aim) { aim = gap; aimAt = nudged = t; go(y); }
+      if (gap !== aim) { aim = gap; aimAt = nudged = t; visits++; go(y); }
       else if (t - aimAt > 10000) gap.mstrSkip = key;         // this one does not come → the others first
       else if (t - nudged > 2000) { nudged = t; go(y + 20); go(y); }
       since = t; bottom = 0;
@@ -365,12 +366,15 @@ function mstrGridBadge(ownClass) {
 function mstrGridWatch(fn, ownClass, ownBadge) {
   if (!ownBadge) mstrGridBadge(ownClass);   // ownBadge = the element shows its own loading state
   if (!window.MutationObserver) return;
-  var timer = 0;
+  var timer = 0, last = 0;
+  function run() { timer = 0; last = Date.now(); fn(); }
   new MutationObserver(function(muts) {
     for (var q = 0; q < muts.length; q++) {
       var tg = muts[q].target; if (tg.nodeType !== 1) tg = tg.parentNode;
       if (!tg || !tg.closest || tg.closest('.' + ownClass) || !tg.closest('.mstrmojo-VIBox')) continue;
-      clearTimeout(timer); timer = setTimeout(fn, 250); return;
+      /* while a grid is being loaded it changes all the time: read it every 2 s (not after every change), reading and drawing thousands of rows would slow the loading itself */
+      if (mstrGridUsed.some(function(b) { return b.mstrLoadState && b.mstrLoadState.busy; })) { if (!timer) timer = setTimeout(run, Math.max(250, 2000 - (Date.now() - last))); return; }
+      clearTimeout(timer); timer = setTimeout(run, 250); return;
     }
   }).observe(document.body, { childList: true, subtree: true, characterData: true });
 }
@@ -416,6 +420,25 @@ function periodFill(rawX, cols, missing) {
     ox.push(rawX[i]); oc.forEach(function(c, q) { if (cols[q].length) c.push(cols[q][i]); });
   });
   return { rawX: ox, cols: oc, warn: '' };
+}
+/* ── Today ───────────────────────────────────────────────────────
+   Running number (the kind periodParse uses) of the period that contains today; index of that period (or the nearest) in a list of labels. */
+function periodNow(kind) {
+  var d = new Date(), D = 86400000, y = d.getFullYear(), mo = d.getMonth(), days = Math.floor(Date.UTC(y, mo, d.getDate()) / D);
+  return kind === 'd' ? days : kind === 'w' ? Math.floor((days - 4) / 7) : kind === 'm' ? y * 12 + mo : kind === 'q' ? y * 4 + Math.floor(mo / 3) : y;
+}
+/* -1 = the labels are not periods of one kind */
+function periodTodayIndex(labels) {
+  var kind = '', best = -1, bd = Infinity, now = 0;
+  for (var i = 0; i < labels.length; i++) {
+    var p = periodParse(String(labels[i]).trim());
+    if (!p) continue;
+    if (!kind) { kind = p.kind; now = periodNow(kind); }
+    if (p.kind !== kind) return -1;
+    var dist = Math.abs(p.no - now);
+    if (dist < bd) { bd = dist; best = i; }
+  }
+  return best;
 }
 function readGrid() {
   var g = mstrGridRead(CONFIG.gridName, CONFIG.gridEmptyZero, CONFIG.gridHide);
@@ -589,7 +612,8 @@ function linePath(p) {
 function niceStep(range, count) { var raw = range / count, p = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10)), f = raw / p; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p; }
 
 /* ── Scroll state ─────────────────────────────────────────────── */
-var stickEnd = CONFIG.startPosition !== 'left';
+var todayIdx = CONFIG.startPosition === 'today' ? periodTodayIndex(labels) : -1, todayDone = false;   // 'today': the period that contains today in the middle
+var stickEnd = CONFIG.startPosition !== 'left' && todayIdx < 0;
 function atEnd() { return scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 2; }
 function updateEdges() {
   var end = atEnd();
@@ -779,7 +803,8 @@ function render() {
   });
   hit.addEventListener('mouseleave', function() { cross.setAttribute('opacity', 0); hDots.forEach(function(h) { h.setAttribute('opacity', 0); }); hideTip(); });
 
-  if (stickEnd) scrollToEnd(); else scroller.scrollLeft = prevRatio * (scroller.scrollWidth - scroller.clientWidth);
+  if (todayIdx >= 0 && !todayDone) { todayDone = true; scroller.scrollLeft = Math.max(0, X(todayIdx) - (padL + scroller.clientWidth) / 2); }
+  else if (stickEnd) scrollToEnd(); else scroller.scrollLeft = prevRatio * (scroller.scrollWidth - scroller.clientWidth);
   updateEdges();
 }
 
