@@ -50,8 +50,9 @@ var CONFIG = {
   unkColor:           "#C9C9C9",
   otherColors:        "#3FA9D0; #9A8FC4; #4CAF7A; #C9796B",
   noneName:           "No option selected",           // partner "No option selected"
-  thresholds:         "auto",         // 'auto' (percentiles) or ";"-separated, ascending
-  autoSteps:          6,
+  autoThresholds:     true,        // true = percentiles of the numbers shown, false = the fixed thresholds below
+  autoSteps:          6,             // color steps of the automatic scale
+  thresholds:         "1; 5; 10; 25; 50; 100",         // fixed thresholds, ";"-separated, ascending
   lowColor:           "#1F4F4B",
   highColor:          "#24DBC9",
   zeroBg:             "#243030",
@@ -362,7 +363,7 @@ function parseNum(s) {
 }
 function norm(s) { return String(s).trim().toLowerCase(); }
 function list(s) { return String(s).split(';').map(function(x) { return x.trim(); }).filter(Boolean); }
-var AUTO = norm(CONFIG.thresholds) === 'auto' || !CONFIG.thresholds.trim();
+var AUTO = !!CONFIG.autoThresholds;
 var THR = [];   // set in mount(): fixed list or percentiles of the cells shown
 /* configurator preview (no grid there): made-up switches in the newest period */
 function previewRows() {
@@ -467,7 +468,7 @@ if (AUTO) {
     if (t > vals[0] && THR.indexOf(t) < 0) THR.push(t);
   }
 } else THR = list(CONFIG.thresholds).map(parseFloat).filter(function(x) { return !isNaN(x); }).sort(function(a, b) { return a - b; });
-if (!THR.length) THR = [AUTO ? Infinity : 1];
+if (!THR.length) THR = [AUTO ? Infinity : 1];   // automatic: all numbers equal → one color
 /* ── Colors ───────────────────────────────────────────────────── */
 function rgb(h) { h = String(h).replace('#', ''); if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2]; return [parseInt(h.slice(0, 2), 16) || 0, parseInt(h.slice(2, 4), 16) || 0, parseInt(h.slice(4, 6), 16) || 0]; }
 function mix(a, b, f) { var x = rgb(a), y = rgb(b); return [0, 1, 2].map(function(q) { return Math.round(x[q] + (y[q] - x[q]) * f); }); }

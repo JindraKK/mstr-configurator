@@ -7003,8 +7003,9 @@ if (window.mstrmojo) mstrGridWatch(load, 'gt-card-' + uid, true);
       { key: 'noneName',       label: 'Partner meaning "no option" (its own diagonal cell is a dot: nobody switches from nothing to nothing)', type: 'text', default: 'No option selected' },
     ]},
     { name: 'Colour scale', open: true, fields: [
-      { key: 'thresholds',     label: 'Thresholds: "auto" = percentiles of the numbers shown (a few huge cells do not flatten the rest), or ";"-separated ascending, e.g. 1; 5; 10; 25 (a cell gets the next color at each one)', type: 'text', default: 'auto' },
-      { key: 'autoSteps',      label: 'Auto: number of color steps',      type: 'number',  default: 6, min: 2, max: 12 },
+      { key: 'autoThresholds', label: 'Automatic scale: thresholds are percentiles of the numbers shown (a few huge cells do not flatten the rest)', type: 'boolean', default: true },
+      { key: 'autoSteps',      label: 'Automatic scale: number of color steps', type: 'number', default: 6, min: 2, max: 12 },
+      { key: 'thresholds',     label: 'Fixed thresholds (used when the automatic scale is off), ";"-separated ascending (a cell gets the next color at each one)', type: 'text', default: '1; 5; 10; 25; 50; 100' },
       { key: 'lowColor',       label: 'Color of the lowest step',         type: 'color',   default: '#1F4F4B' },
       { key: 'highColor',      label: 'Color of the highest step',        type: 'color',   default: '#24DBC9' },
       { key: 'zeroBg',         label: 'Cell with no switches',            type: 'color',   default: '#243030' },
@@ -7093,8 +7094,9 @@ var CONFIG = {
   unkColor:           ${J(c.unkColor)},
   otherColors:        ${J(c.otherColors)},
   noneName:           ${J(c.noneName)},           // partner "No option selected"
-  thresholds:         ${J(c.thresholds)},         // 'auto' (percentiles) or ";"-separated, ascending
-  autoSteps:          ${c.autoSteps},
+  autoThresholds:     ${c.autoThresholds},        // true = percentiles of the numbers shown, false = the fixed thresholds below
+  autoSteps:          ${c.autoSteps},             // color steps of the automatic scale
+  thresholds:         ${J(c.thresholds)},         // fixed thresholds, ";"-separated, ascending
   lowColor:           ${J(c.lowColor)},
   highColor:          ${J(c.highColor)},
   zeroBg:             ${J(c.zeroBg)},
@@ -7142,7 +7144,7 @@ function parseNum(s) {
 }
 function norm(s) { return String(s).trim().toLowerCase(); }
 function list(s) { return String(s).split(';').map(function(x) { return x.trim(); }).filter(Boolean); }
-var AUTO = norm(CONFIG.thresholds) === 'auto' || !CONFIG.thresholds.trim();
+var AUTO = !!CONFIG.autoThresholds;
 var THR = [];   // set in mount(): fixed list or percentiles of the cells shown
 /* configurator preview (no grid there): made-up switches in the newest period */
 function previewRows() {
@@ -7247,7 +7249,7 @@ if (AUTO) {
     if (t > vals[0] && THR.indexOf(t) < 0) THR.push(t);
   }
 } else THR = list(CONFIG.thresholds).map(parseFloat).filter(function(x) { return !isNaN(x); }).sort(function(a, b) { return a - b; });
-if (!THR.length) THR = [AUTO ? Infinity : 1];
+if (!THR.length) THR = [AUTO ? Infinity : 1];   // automatic: all numbers equal → one color
 /* ── Colors ───────────────────────────────────────────────────── */
 function rgb(h) { h = String(h).replace('#', ''); if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2]; return [parseInt(h.slice(0, 2), 16) || 0, parseInt(h.slice(2, 4), 16) || 0, parseInt(h.slice(4, 6), 16) || 0]; }
 function mix(a, b, f) { var x = rgb(a), y = rgb(b); return [0, 1, 2].map(function(q) { return Math.round(x[q] + (y[q] - x[q]) * f); }); }
