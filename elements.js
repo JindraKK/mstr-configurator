@@ -4183,8 +4183,8 @@ if (useGrid && window.mstrmojo) mstrGridWatch(function() { readGrid(); renderVal
   id: 'kpi-breakdown',
   name: 'KPI Breakdown',
   hasPreview: true,
-  description: 'Headline total with up to five sub-rows (label, value, share of the total as a bar). Percentages are calculated automatically. Data from MSTR metric fields or from a grid on the page (page selectors work).',
-  effectDescription: 'One big headline value (the total) with a colored dot and title, then a divider and up to five rows. Each row shows a label, its value and its share of the total (value ÷ total) as a percentage and a horizontal bar. Percentages can also be calculated from the sum of the rows instead. Row labels can be plain text or MSTR fields. With a grid that has one row per period, the change of the total against an earlier row can be shown under it. A row whose MSTR metric is left empty is hidden.',
+  description: 'Headline total with up to eight sub-rows (label, value, share of the total as a bar). Percentages are calculated automatically. Data from MSTR metric fields or from a grid on the page (page selectors work).',
+  effectDescription: 'One big headline value (the total) with a colored dot and title, then a divider and up to eight rows. Each row shows a label, its value and its share of the total (value ÷ total) as a percentage and a horizontal bar. Percentages can also be calculated from the sum of the rows instead. Row labels can be plain text or MSTR fields. With a grid that has one row per period, the change of the total against an earlier row can be shown under it. A row whose MSTR metric is left empty is hidden.',
   groups: [
     { name: 'Basic', open: true, fields: [
       { key: 'title',          label: 'Title',                        type: 'text',    default: 'Customer Count' },
@@ -4236,6 +4236,18 @@ if (useGrid && window.mstrmojo) mstrGridWatch(function() { readGrid(); renderVal
       { key: 'row5Column',     label: 'Row 5 grid column (header name) or attribute value; empty = hidden', type: 'text', default: '' },
       { key: 'row5Color',      label: 'Row 5 bar color',              type: 'color',   default: '#9A8FC4' },
       { key: 'row5Muted',      label: 'Row 5 muted (gray label)',     type: 'boolean', default: false },
+      { key: 'row6Label',      label: 'Row 6 label (text or MSTR field; grid: empty = column name)', type: 'text',  default: '' },
+      { key: 'row6Column',     label: 'Row 6 grid column (header name) or attribute value; empty = hidden', type: 'text', default: '' },
+      { key: 'row6Color',      label: 'Row 6 bar color',              type: 'color',   default: '#C98500' },
+      { key: 'row6Muted',      label: 'Row 6 muted (gray label)',     type: 'boolean', default: false },
+      { key: 'row7Label',      label: 'Row 7 label (text or MSTR field; grid: empty = column name)', type: 'text',  default: '' },
+      { key: 'row7Column',     label: 'Row 7 grid column (header name) or attribute value; empty = hidden', type: 'text', default: '' },
+      { key: 'row7Color',      label: 'Row 7 bar color',              type: 'color',   default: '#14A89A' },
+      { key: 'row7Muted',      label: 'Row 7 muted (gray label)',     type: 'boolean', default: false },
+      { key: 'row8Label',      label: 'Row 8 label (text or MSTR field; grid: empty = column name)', type: 'text',  default: '' },
+      { key: 'row8Column',     label: 'Row 8 grid column (header name) or attribute value; empty = hidden', type: 'text', default: '' },
+      { key: 'row8Color',      label: 'Row 8 bar color',              type: 'color',   default: '#8B7BE0' },
+      { key: 'row8Muted',      label: 'Row 8 muted (gray label)',     type: 'boolean', default: false },
     ]},
     { name: 'Percentages', open: true, fields: [
       { key: 'pctBase',        label: 'Percentage of',                type: 'select',  default: 'total', options: [{v:'total',l:'Headline total (rows may overlap)'},{v:'sum',l:'Sum of the rows (always adds up to 100 %)'}] },
@@ -4272,17 +4284,20 @@ if (useGrid && window.mstrmojo) mstrGridWatch(function() { readGrid(); renderVal
     { key: 'row3Data',  label: 'Metric — row 3 (empty = hidden)',         default: 'Customer Count No Option',     fakeValue: '23' },
     { key: 'row4Data',  label: 'Metric — row 4 (empty = hidden)',         default: '',                             fakeValue: '' },
     { key: 'row5Data',  label: 'Metric — row 5 (empty = hidden)',         default: '',                             fakeValue: '' },
+    { key: 'row6Data',  label: 'Metric — row 6 (empty = hidden)',         default: '',                             fakeValue: '' },
+    { key: 'row7Data',  label: 'Metric — row 7 (empty = hidden)',         default: '',                             fakeValue: '' },
+    { key: 'row8Data',  label: 'Metric — row 8 (empty = hidden)',         default: '',                             fakeValue: '' },
   ],
   generateCode(c, v) {
     function field(name) { return name ? '{[' + name + ']}' : ''; }
     function esc(s) { return String(s).split('&').join('&amp;').split('<').join('&lt;').split('>').join('&gt;'); }
-    var rowSpans = [1, 2, 3, 4, 5].map(function(i) {
+    var rowSpans = [1, 2, 3, 4, 5, 6, 7, 8].map(function(i) {
       return `<span id="mstr-data-r${i}-INSTANCE" style="display:none">${field(v['row' + i + 'Data'])}</span>`;
     }).join('\n');
-    var labelSpans = [1, 2, 3, 4, 5].map(function(i) {
+    var labelSpans = [1, 2, 3, 4, 5, 6, 7, 8].map(function(i) {
       return `<span id="mstr-data-l${i}-INSTANCE" style="display:none">${esc(c['row' + i + 'Label'])}</span>`;
     }).join('\n');
-    var rowStyles = [1, 2, 3, 4, 5].map(function(i) {
+    var rowStyles = [1, 2, 3, 4, 5, 6, 7, 8].map(function(i) {
       return `  { column: ${JSON.stringify(c['row' + i + 'Column'])}, color: ${JSON.stringify(c['row' + i + 'Color'])}, muted: ${c['row' + i + 'Muted']} }`;
     }).join(',\n');
     return `<!DOCTYPE html>
@@ -4399,7 +4414,7 @@ function fmtCompact(x) {
 function fmt(raw, num) { return isNaN(num) ? (raw || '\\u2014') : CONFIG.valueFormat === 'compact' ? fmtCompact(num) : fmtFull(num); }
 
 /* metric spans — read once (they also serve as preview data in grid mode) */
-var FIELDS = { total: grab('t'), rows: [1, 2, 3, 4, 5].map(function(i) { return { raw: grab('r' + i), label: grab('l' + i) }; }), warn: '' };
+var FIELDS = { total: grab('t'), rows: [1, 2, 3, 4, 5, 6, 7, 8].map(function(i) { return { raw: grab('r' + i), label: grab('l' + i) }; }), warn: '' };
 ${GRID_JS}
 /* configurator preview (no grid there): made-up previous value so the change line is visible */
 function previewData() {

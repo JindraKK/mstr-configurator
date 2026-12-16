@@ -35,12 +35,18 @@
 <span id="mstr-data-r3-INSTANCE" style="display:none">{[Customer Count No Option]}</span>
 <span id="mstr-data-r4-INSTANCE" style="display:none"></span>
 <span id="mstr-data-r5-INSTANCE" style="display:none"></span>
+<span id="mstr-data-r6-INSTANCE" style="display:none"></span>
+<span id="mstr-data-r7-INSTANCE" style="display:none"></span>
+<span id="mstr-data-r8-INSTANCE" style="display:none"></span>
 <!-- [INPUT] Row labels — plain text or MSTR fields, e.g. "{[Option Name]}" -->
 <span id="mstr-data-l1-INSTANCE" style="display:none">With option</span>
 <span id="mstr-data-l2-INSTANCE" style="display:none">Option at Day 0</span>
 <span id="mstr-data-l3-INSTANCE" style="display:none">No option</span>
 <span id="mstr-data-l4-INSTANCE" style="display:none"></span>
 <span id="mstr-data-l5-INSTANCE" style="display:none"></span>
+<span id="mstr-data-l6-INSTANCE" style="display:none"></span>
+<span id="mstr-data-l7-INSTANCE" style="display:none"></span>
+<span id="mstr-data-l8-INSTANCE" style="display:none"></span>
 <div id="kpb-root-INSTANCE"></div>
 <script>
 (function() {
@@ -95,7 +101,10 @@ var CONFIG = {
   { column: "Customers Option Day 0", color: "#1E9C90", muted: false },
   { column: "Customers Option None", color: "#5A5F6B", muted: true },
   { column: "", color: "#3FA9D0", muted: false },
-  { column: "", color: "#9A8FC4", muted: false }
+  { column: "", color: "#9A8FC4", muted: false },
+  { column: "", color: "#C98500", muted: false },
+  { column: "", color: "#14A89A", muted: false },
+  { column: "", color: "#8B7BE0", muted: false }
   ],
 };
 /* ═══════════════════════════════════════════════════════════════ */
@@ -146,7 +155,7 @@ function fmtCompact(x) {
 function fmt(raw, num) { return isNaN(num) ? (raw || '\u2014') : CONFIG.valueFormat === 'compact' ? fmtCompact(num) : fmtFull(num); }
 
 /* metric spans — read once (they also serve as preview data in grid mode) */
-var FIELDS = { total: grab('t'), rows: [1, 2, 3, 4, 5].map(function(i) { return { raw: grab('r' + i), label: grab('l' + i) }; }), warn: '' };
+var FIELDS = { total: grab('t'), rows: [1, 2, 3, 4, 5, 6, 7, 8].map(function(i) { return { raw: grab('r' + i), label: grab('l' + i) }; }), warn: '' };
 /* ── MSTR grid reader ─────────────────────────────────────────────
    Finds a grid visualization by its title (aria-label) and reads it from the DOM.
    MSTR cell classes r-cN are FORMAT indexes (each metric format gets its own N), so the
