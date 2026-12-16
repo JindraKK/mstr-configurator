@@ -4199,6 +4199,8 @@ if (useGrid && window.mstrmojo) mstrGridWatch(function() { readGrid(); renderVal
       { key: 'gridName',       label: 'Grid: title (aria-label)',     type: 'text',    default: 'DS Customers KPI' },
       { key: 'gridRow',        label: 'Grid: which row',              type: 'select',  default: 'last', options: [{v:'last',l:'Last row (newest period / Total at the bottom)'},{v:'first',l:'First row (newest period / Total at the top)'}] },
       { key: 'totalColumn',    label: 'Grid: headline total column (header name)', type: 'text', default: 'Customers' },
+      { key: 'gridRowAttr',    label: 'Grid: attribute whose values are the rows, e.g. Switch Type (empty = rows are grid columns)', type: 'text', default: '' },
+      { key: 'gridTotalLabel', label: 'Grid: label of Total rows to skip (used with the attribute above)', type: 'text', default: 'Total' },
       { key: 'gridHide',       label: 'Grid: hide it (stays on the page as data source)', type: 'boolean', default: false },
     ]},
     { name: 'Change', open: true, fields: [
@@ -4215,23 +4217,23 @@ if (useGrid && window.mstrmojo) mstrGridWatch(function() { readGrid(); renderVal
     ]},
     { name: 'Rows', open: true, fields: [
       { key: 'row1Label',      label: 'Row 1 label (text or MSTR field; grid: empty = column name)', type: 'text',  default: 'With option' },
-      { key: 'row1Column',     label: 'Row 1 grid column (header name; empty = hidden)', type: 'text', default: 'Customers Option' },
+      { key: 'row1Column',     label: 'Row 1 grid column (header name) or attribute value; empty = hidden', type: 'text', default: 'Customers Option' },
       { key: 'row1Color',      label: 'Row 1 bar color',              type: 'color',   default: '#24DBC9' },
       { key: 'row1Muted',      label: 'Row 1 muted (gray label)',     type: 'boolean', default: false },
       { key: 'row2Label',      label: 'Row 2 label (text or MSTR field; grid: empty = column name)', type: 'text',  default: 'Option at Day 0' },
-      { key: 'row2Column',     label: 'Row 2 grid column (header name; empty = hidden)', type: 'text', default: 'Customers Option Day 0' },
+      { key: 'row2Column',     label: 'Row 2 grid column (header name) or attribute value; empty = hidden', type: 'text', default: 'Customers Option Day 0' },
       { key: 'row2Color',      label: 'Row 2 bar color',              type: 'color',   default: '#1E9C90' },
       { key: 'row2Muted',      label: 'Row 2 muted (gray label)',     type: 'boolean', default: false },
       { key: 'row3Label',      label: 'Row 3 label (text or MSTR field; grid: empty = column name)', type: 'text',  default: 'No option' },
-      { key: 'row3Column',     label: 'Row 3 grid column (header name; empty = hidden)', type: 'text', default: 'Customers Option None' },
+      { key: 'row3Column',     label: 'Row 3 grid column (header name) or attribute value; empty = hidden', type: 'text', default: 'Customers Option None' },
       { key: 'row3Color',      label: 'Row 3 bar color',              type: 'color',   default: '#5A5F6B' },
       { key: 'row3Muted',      label: 'Row 3 muted (gray label)',     type: 'boolean', default: true },
       { key: 'row4Label',      label: 'Row 4 label (text or MSTR field; grid: empty = column name)', type: 'text',  default: '' },
-      { key: 'row4Column',     label: 'Row 4 grid column (header name; empty = hidden)', type: 'text', default: '' },
+      { key: 'row4Column',     label: 'Row 4 grid column (header name) or attribute value; empty = hidden', type: 'text', default: '' },
       { key: 'row4Color',      label: 'Row 4 bar color',              type: 'color',   default: '#3FA9D0' },
       { key: 'row4Muted',      label: 'Row 4 muted (gray label)',     type: 'boolean', default: false },
       { key: 'row5Label',      label: 'Row 5 label (text or MSTR field; grid: empty = column name)', type: 'text',  default: '' },
-      { key: 'row5Column',     label: 'Row 5 grid column (header name; empty = hidden)', type: 'text', default: '' },
+      { key: 'row5Column',     label: 'Row 5 grid column (header name) or attribute value; empty = hidden', type: 'text', default: '' },
       { key: 'row5Color',      label: 'Row 5 bar color',              type: 'color',   default: '#9A8FC4' },
       { key: 'row5Muted',      label: 'Row 5 muted (gray label)',     type: 'boolean', default: false },
     ]},
@@ -4329,6 +4331,8 @@ var CONFIG = {
   gridName:       ${JSON.stringify(c.gridName)},    // grid title (aria-label)
   gridRow:        ${JSON.stringify(c.gridRow)},     // 'last' | 'first' — which grid row holds the values
   totalColumn:    ${JSON.stringify(c.totalColumn)}, // grid column (header name) for the headline total
+  gridRowAttr:    ${JSON.stringify(c.gridRowAttr)},  // attribute column whose values are the rows (e.g. "Switch Type"); empty = the rows are grid columns
+  gridTotalLabel: ${JSON.stringify(c.gridTotalLabel)},
   gridHide:       ${c.gridHide},                   // hide the grid visually (it stays rendered as data source)
   title:          ${JSON.stringify(c.title)},
   dotShow:        ${c.dotShow},
@@ -4365,7 +4369,7 @@ var CONFIG = {
   bgColor:        ${c.bgTransparent ? "'transparent'" : JSON.stringify(c.bgColor)},
   borderShow:     ${c.borderShow},
   borderColor:    ${JSON.stringify(c.borderColor)},
-  rows: [   // grid column (header name, grid mode) + bar color + muted (gray label) per row
+  rows: [   // grid column (header name) or gridRowAttr value (grid mode) + bar color + muted (gray label) per row
 ${rowStyles}
   ],
 };
@@ -4402,10 +4406,44 @@ function previewData() {
   var t = parseNum(FIELDS.total);
   return { total: FIELDS.total, rows: FIELDS.rows, warn: '', prev: isNaN(t) ? null : { raw: String(Math.round(t * 0.97) - 1), label: '2026-W47' } };
 }
+/* grid with the row types in an attribute column (gridRowAttr, e.g. "Switch Type"): one group of grid rows per period
+   (= the values of the other attribute columns); CONFIG.rows[i].column is an attribute value and totalColumn the metric.
+   Headline = sum of all types of the period; Total rows of the grid are skipped. */
+function readAttrRows(g) {
+  function fail(why) { return { total: '', rows: [], warn: why }; }
+  if (!g.rows.length) return fail(g.warn || 'Grid "' + CONFIG.gridName + '" has no rows');
+  var ai = mstrGridCol(g.attrCols, CONFIG.gridRowAttr);
+  if (ai < 0) return fail('Attribute "' + CONFIG.gridRowAttr + '" not in grid "' + CONFIG.gridName + '" (has: ' + g.attrCols.join(', ') + ')');
+  var vi = CONFIG.totalColumn ? mstrGridCol(g.cols, CONFIG.totalColumn) : 0;
+  if (vi < 0) return fail('Column "' + CONFIG.totalColumn + '" not in grid "' + CONFIG.gridName + '" (has: ' + g.cols.join(', ') + ')');
+  var tot = String(CONFIG.gridTotalLabel).trim().toLowerCase(), groups = [], seen = {}, found = {};
+  g.rows.forEach(function(r) {
+    if (tot && r.attrs.some(function(a) { return String(a || '').toLowerCase() === tot; })) return;
+    var name = r.attrs.filter(function(a, i) { return i !== ai; }).join(' \\u00b7 ');
+    var p = seen['k' + name];
+    if (!p) { p = seen['k' + name] = { label: name, sum: 0, vals: {} }; groups.push(p); }
+    var v = parseNum(r.vals[vi]), type = 'k' + String(r.attrs[ai] || '').toLowerCase();
+    if (isNaN(v)) return;
+    p.sum += v; p.vals[type] = (p.vals[type] || 0) + v; found[type] = true;
+  });
+  if (!groups.length) return fail('Grid "' + CONFIG.gridName + '" has only Total rows');
+  var first = CONFIG.gridRow === 'first', at = first ? 0 : groups.length - 1, cur = groups[at], missing = [];
+  var rws = CONFIG.rows.map(function(rs, i) {
+    if (!rs.column) return { raw: '', label: '' };
+    var type = 'k' + rs.column.trim().toLowerCase();
+    if (!found[type]) missing.push(rs.column);
+    var v = cur.vals[type] || 0;
+    return { raw: String(v), num: v, label: FIELDS.rows[i].label || rs.column };
+  });
+  var old = groups[first ? at + CONFIG.changeLag : at - CONFIG.changeLag];
+  var warn = g.warn || (missing.length ? 'No row with ' + CONFIG.gridRowAttr + ' = ' + missing.join(', ') + ' in grid "' + CONFIG.gridName + '"' : '');
+  return { total: String(cur.sum), totalNum: cur.sum, rows: rws, warn: warn, prev: old ? { raw: String(old.sum), num: old.sum, label: old.label } : null };
+}
 function readData() {
   if (CONFIG.dataSource !== 'grid') return FIELDS;
   var g = mstrGridRead(CONFIG.gridName, true, CONFIG.gridHide);
   if (!g) return window.mstrmojo ? { total: '', rows: [], warn: 'Grid "' + CONFIG.gridName + '" not found on this page \\u2014 check its title' } : previewData();
+  if (CONFIG.gridRowAttr) return readAttrRows(g);
   var first = CONFIG.gridRow === 'first', at = first ? 0 : g.rows.length - 1, row = g.rows[at] || null, missing = [];
   function val(col) { var k = mstrGridCol(g.cols, col); if (k < 0) missing.push(col); return k < 0 || !row ? '' : row.vals[k]; }
   var total = CONFIG.totalColumn ? val(CONFIG.totalColumn) : '';
@@ -4418,11 +4456,11 @@ function readData() {
 }
 
 function mount(data) {
-var rawTotal = data.total, total = parseNum(rawTotal);
+var rawTotal = data.total, total = typeof data.totalNum === 'number' ? data.totalNum : parseNum(rawTotal);   // sums come as numbers: "1234.567" as text would read as thousands
 var rows = [];
 data.rows.forEach(function(d, i) {
   if (!d.raw) return;
-  rows.push({ label: d.label, raw: d.raw, num: parseNum(d.raw), style: CONFIG.rows[i] });
+  rows.push({ label: d.label, raw: d.raw, num: typeof d.num === 'number' ? d.num : parseNum(d.raw), style: CONFIG.rows[i] });
 });
 var base = total;
 if (CONFIG.pctBase === 'sum') { base = 0; rows.forEach(function(r) { if (!isNaN(r.num)) base += r.num; }); }
@@ -4445,7 +4483,7 @@ title.style.fontSize = CONFIG.titleFontSize + 'px'; title.style.color = CONFIG.t
 var valueEl = div('kpb-value', card); valueEl.textContent = fmt(rawTotal, total);
 valueEl.style.color = CONFIG.valueColor;
 
-var prevNum = data.prev ? parseNum(data.prev.raw) : NaN;
+var prevNum = !data.prev ? NaN : typeof data.prev.num === 'number' ? data.prev.num : parseNum(data.prev.raw);
 if (CONFIG.changeMode !== 'none' && !isNaN(total) && !isNaN(prevNum)) {
   var diff = total - prevNum, sign = diff > 0 ? '+' : diff < 0 ? '\\u2212' : '';
   var absT = sign + (CONFIG.valueFormat === 'compact' ? fmtCompact(Math.abs(diff)) : fmtFull(Math.abs(diff)));

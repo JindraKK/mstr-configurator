@@ -52,6 +52,8 @@ var CONFIG = {
   gridName:       "DS Customers KPI",    // grid title (aria-label)
   gridRow:        "last",     // 'last' | 'first' — which grid row holds the values
   totalColumn:    "Customers", // grid column (header name) for the headline total
+  gridRowAttr:    "",  // attribute column whose values are the rows (e.g. "Switch Type"); empty = the rows are grid columns
+  gridTotalLabel: "Total",
   gridHide:       false,                   // hide the grid visually (it stays rendered as data source)
   title:          "Customer Count",
   dotShow:        true,
@@ -88,7 +90,7 @@ var CONFIG = {
   bgColor:        "#16161E",
   borderShow:     true,
   borderColor:    "#393D52",
-  rows: [   // grid column (header name, grid mode) + bar color + muted (gray label) per row
+  rows: [   // grid column (header name) or gridRowAttr value (grid mode) + bar color + muted (gray label) per row
   { column: "Customers Option", color: "#24DBC9", muted: false },
   { column: "Customers Option Day 0", color: "#1E9C90", muted: false },
   { column: "Customers Option None", color: "#5A5F6B", muted: true },
@@ -346,10 +348,44 @@ function previewData() {
   var t = parseNum(FIELDS.total);
   return { total: FIELDS.total, rows: FIELDS.rows, warn: '', prev: isNaN(t) ? null : { raw: String(Math.round(t * 0.97) - 1), label: '2026-W47' } };
 }
+/* grid with the row types in an attribute column (gridRowAttr, e.g. "Switch Type"): one group of grid rows per period
+   (= the values of the other attribute columns); CONFIG.rows[i].column is an attribute value and totalColumn the metric.
+   Headline = sum of all types of the period; Total rows of the grid are skipped. */
+function readAttrRows(g) {
+  function fail(why) { return { total: '', rows: [], warn: why }; }
+  if (!g.rows.length) return fail(g.warn || 'Grid "' + CONFIG.gridName + '" has no rows');
+  var ai = mstrGridCol(g.attrCols, CONFIG.gridRowAttr);
+  if (ai < 0) return fail('Attribute "' + CONFIG.gridRowAttr + '" not in grid "' + CONFIG.gridName + '" (has: ' + g.attrCols.join(', ') + ')');
+  var vi = CONFIG.totalColumn ? mstrGridCol(g.cols, CONFIG.totalColumn) : 0;
+  if (vi < 0) return fail('Column "' + CONFIG.totalColumn + '" not in grid "' + CONFIG.gridName + '" (has: ' + g.cols.join(', ') + ')');
+  var tot = String(CONFIG.gridTotalLabel).trim().toLowerCase(), groups = [], seen = {}, found = {};
+  g.rows.forEach(function(r) {
+    if (tot && r.attrs.some(function(a) { return String(a || '').toLowerCase() === tot; })) return;
+    var name = r.attrs.filter(function(a, i) { return i !== ai; }).join(' \u00b7 ');
+    var p = seen['k' + name];
+    if (!p) { p = seen['k' + name] = { label: name, sum: 0, vals: {} }; groups.push(p); }
+    var v = parseNum(r.vals[vi]), type = 'k' + String(r.attrs[ai] || '').toLowerCase();
+    if (isNaN(v)) return;
+    p.sum += v; p.vals[type] = (p.vals[type] || 0) + v; found[type] = true;
+  });
+  if (!groups.length) return fail('Grid "' + CONFIG.gridName + '" has only Total rows');
+  var first = CONFIG.gridRow === 'first', at = first ? 0 : groups.length - 1, cur = groups[at], missing = [];
+  var rws = CONFIG.rows.map(function(rs, i) {
+    if (!rs.column) return { raw: '', label: '' };
+    var type = 'k' + rs.column.trim().toLowerCase();
+    if (!found[type]) missing.push(rs.column);
+    var v = cur.vals[type] || 0;
+    return { raw: String(v), num: v, label: FIELDS.rows[i].label || rs.column };
+  });
+  var old = groups[first ? at + CONFIG.changeLag : at - CONFIG.changeLag];
+  var warn = g.warn || (missing.length ? 'No row with ' + CONFIG.gridRowAttr + ' = ' + missing.join(', ') + ' in grid "' + CONFIG.gridName + '"' : '');
+  return { total: String(cur.sum), totalNum: cur.sum, rows: rws, warn: warn, prev: old ? { raw: String(old.sum), num: old.sum, label: old.label } : null };
+}
 function readData() {
   if (CONFIG.dataSource !== 'grid') return FIELDS;
   var g = mstrGridRead(CONFIG.gridName, true, CONFIG.gridHide);
   if (!g) return window.mstrmojo ? { total: '', rows: [], warn: 'Grid "' + CONFIG.gridName + '" not found on this page \u2014 check its title' } : previewData();
+  if (CONFIG.gridRowAttr) return readAttrRows(g);
   var first = CONFIG.gridRow === 'first', at = first ? 0 : g.rows.length - 1, row = g.rows[at] || null, missing = [];
   function val(col) { var k = mstrGridCol(g.cols, col); if (k < 0) missing.push(col); return k < 0 || !row ? '' : row.vals[k]; }
   var total = CONFIG.totalColumn ? val(CONFIG.totalColumn) : '';
@@ -362,11 +398,11 @@ function readData() {
 }
 
 function mount(data) {
-var rawTotal = data.total, total = parseNum(rawTotal);
+var rawTotal = data.total, total = typeof data.totalNum === 'number' ? data.totalNum : parseNum(rawTotal);   // sums come as numbers: "1234.567" as text would read as thousands
 var rows = [];
 data.rows.forEach(function(d, i) {
   if (!d.raw) return;
-  rows.push({ label: d.label, raw: d.raw, num: parseNum(d.raw), style: CONFIG.rows[i] });
+  rows.push({ label: d.label, raw: d.raw, num: typeof d.num === 'number' ? d.num : parseNum(d.raw), style: CONFIG.rows[i] });
 });
 var base = total;
 if (CONFIG.pctBase === 'sum') { base = 0; rows.forEach(function(r) { if (!isNaN(r.num)) base += r.num; }); }
@@ -389,7 +425,7 @@ title.style.fontSize = CONFIG.titleFontSize + 'px'; title.style.color = CONFIG.t
 var valueEl = div('kpb-value', card); valueEl.textContent = fmt(rawTotal, total);
 valueEl.style.color = CONFIG.valueColor;
 
-var prevNum = data.prev ? parseNum(data.prev.raw) : NaN;
+var prevNum = !data.prev ? NaN : typeof data.prev.num === 'number' ? data.prev.num : parseNum(data.prev.raw);
 if (CONFIG.changeMode !== 'none' && !isNaN(total) && !isNaN(prevNum)) {
   var diff = total - prevNum, sign = diff > 0 ? '+' : diff < 0 ? '\u2212' : '';
   var absT = sign + (CONFIG.valueFormat === 'compact' ? fmtCompact(Math.abs(diff)) : fmtFull(Math.abs(diff)));
