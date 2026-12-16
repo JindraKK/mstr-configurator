@@ -4416,13 +4416,14 @@ function readAttrRows(g) {
   if (ai < 0) return fail('Attribute "' + CONFIG.gridRowAttr + '" not in grid "' + CONFIG.gridName + '" (has: ' + g.attrCols.join(', ') + ')');
   var vi = CONFIG.totalColumn ? mstrGridCol(g.cols, CONFIG.totalColumn) : 0;
   if (vi < 0) return fail('Column "' + CONFIG.totalColumn + '" not in grid "' + CONFIG.gridName + '" (has: ' + g.cols.join(', ') + ')');
-  var tot = String(CONFIG.gridTotalLabel).trim().toLowerCase(), groups = [], seen = {}, found = {};
+  var tot = String(CONFIG.gridTotalLabel).trim().toLowerCase(), groups = [], seen = {}, found = {}, names = {};
   g.rows.forEach(function(r) {
     if (tot && r.attrs.some(function(a) { return String(a || '').toLowerCase() === tot; })) return;
     var name = r.attrs.filter(function(a, i) { return i !== ai; }).join(' \\u00b7 ');
     var p = seen['k' + name];
     if (!p) { p = seen['k' + name] = { label: name, sum: 0, vals: {} }; groups.push(p); }
     var v = parseNum(r.vals[vi]), type = 'k' + String(r.attrs[ai] || '').toLowerCase();
+    if (r.attrs[ai]) names[type] = r.attrs[ai];
     if (isNaN(v)) return;
     p.sum += v; p.vals[type] = (p.vals[type] || 0) + v; found[type] = true;
   });
@@ -4436,7 +4437,10 @@ function readAttrRows(g) {
     return { raw: String(v), num: v, label: FIELDS.rows[i].label || rs.column };
   });
   var old = groups[first ? at + CONFIG.changeLag : at - CONFIG.changeLag];
-  var warn = g.warn || (missing.length ? 'No row with ' + CONFIG.gridRowAttr + ' = ' + missing.join(', ') + ' in grid "' + CONFIG.gridName + '"' : '');
+  /* a type with no data yet is just 0. It is a mistake only when the grid also has a type no row asks for (misspelled or renamed value) */
+  var used = CONFIG.rows.map(function(rs) { return 'k' + rs.column.trim().toLowerCase(); });
+  var spare = Object.keys(names).filter(function(k) { return used.indexOf(k) < 0; }).map(function(k) { return names[k]; });
+  var warn = g.warn || (missing.length && spare.length ? 'No row with ' + CONFIG.gridRowAttr + ' = ' + missing.join(', ') + ' in grid "' + CONFIG.gridName + '", but it has unused: ' + spare.join(', ') + ' \\u2014 check the spelling' : '');
   return { total: String(cur.sum), totalNum: cur.sum, rows: rws, warn: warn, prev: old ? { raw: String(old.sum), num: old.sum, label: old.label } : null };
 }
 function readData() {
